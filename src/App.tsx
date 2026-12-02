@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ConnectionProvider, WalletProvider } from '@solana/wallet-adapter-react';
+import { WalletModalProvider, WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import { useWallet } from '@solana/wallet-adapter-react';
-import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
+import { PhantomWalletAdapter, SolflareWalletAdapter } from '@solana/wallet-adapter-wallets';
 import type { IWallet } from '@drift-labs/sdk';
-import { FAUCET_URL, MARKETS } from './lib/config';
+import { FAUCET_URL, MARKETS, RPC_URL } from './lib/config';
 import { useMarketQuote } from './lib/useMarketQuote';
 import { usePositions } from './lib/usePositions';
 import {
@@ -25,6 +27,11 @@ import type {
   PlacedOrder,
   SessionOrderRecord,
 } from './lib/drift';
+import '@solana/wallet-adapter-react-ui/styles.css';
+
+// Devnet-only wallets. Phantom + Solflare cover the two wallets judges
+// are most likely to have (Solflare is a main-track judging partner).
+const wallets = [new PhantomWalletAdapter(), new SolflareWalletAdapter()];
 
 function formatPrice(price: number): string {
   return price >= 1000
@@ -44,7 +51,8 @@ function shortSig(sig: string): string {
 
 // Phase 2 UI — live prices (Dec 3) + trade execution (Dec 4) +
 // positions & PnL + close + session order history (Dec 5, see PLAN.md).
-export default function App() {
+// Milestone 6 Dec: visual polish only — same flows, same behaviour.
+function Terminal() {
   const { connected, publicKey, wallet } = useWallet();
   const [market, setMarket] = useState<string>('SOL-PERP');
   const [side, setSide] = useState<'long' | 'short'>('long');
@@ -247,61 +255,64 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0a0e14] text-gray-200">
-      {/* Header */}
-      <header className="flex items-center justify-between border-b border-gray-800 px-4 py-3">
-        <div className="flex items-center gap-3">
-          <span className="text-xl font-bold tracking-tight text-white">
-            Perp<span className="text-[#14f195]">Pilot</span>
-          </span>
-          <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-300">
-            DEVNET — no real funds
-          </span>
-        </div>
-        <div className="flex items-center gap-3">
-          {connected && publicKey && (
-            <span className="hidden text-xs text-gray-400 sm:block">
-              {publicKey.toBase58().slice(0, 4)}…{publicKey.toBase58().slice(-4)}
+      {/* Header — sticky so the DEVNET banner is always visible. */}
+      <header className="sticky top-0 z-40 border-b border-gray-800 bg-[#0a0e14]/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="shrink-0 text-xl font-bold tracking-tight text-white">
+              Perp<span className="text-[#14f195]">Pilot</span>
             </span>
-          )}
-          <WalletMultiButton />
+            <span className="shrink-0 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-amber-300">
+              DEVNET — no real funds
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
+            {connected && publicKey && (
+              <span className="hidden font-mono text-xs text-gray-400 sm:block">
+                {publicKey.toBase58().slice(0, 4)}…{publicKey.toBase58().slice(-4)}
+              </span>
+            )}
+            <WalletMultiButton />
+          </div>
         </div>
       </header>
 
       {/* Market tabs */}
-      <nav className="flex gap-2 border-b border-gray-800 px-4 py-2">
-        {MARKETS.map((m) => (
-          <button
-            key={m.symbol}
-            onClick={() => setMarket(m.symbol)}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-              market === m.symbol
-                ? 'bg-gray-800 text-white'
-                : 'text-gray-400 hover:text-gray-200'
-            }`}
-          >
-            {m.symbol}
-          </button>
-        ))}
-        <span className="ml-auto self-center text-xs text-gray-500">
-          Powered by Drift Protocol (devnet)
-        </span>
+      <nav className="border-b border-gray-800">
+        <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2">
+          {MARKETS.map((m) => (
+            <button
+              key={m.symbol}
+              onClick={() => setMarket(m.symbol)}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                market === m.symbol
+                  ? 'bg-gray-800 text-white'
+                  : 'text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              {m.symbol}
+            </button>
+          ))}
+          <span className="ml-auto hidden self-center text-xs text-gray-500 sm:block">
+            Powered by Drift Protocol (devnet)
+          </span>
+        </div>
       </nav>
 
-      {/* Main grid */}
-      <main className="grid gap-4 p-4 lg:grid-cols-[1fr_340px]">
+      {/* Main grid — on mobile the trade panel comes first (order), so the
+          primary action is above the fold; on desktop it sits right. */}
+      <main className="mx-auto flex max-w-6xl flex-col gap-4 p-4 lg:grid lg:grid-cols-[1fr_340px]">
         {/* Chart / market panel */}
-        <section className="rounded-xl border border-gray-800 bg-[#111827] p-4">
-          <div className="mb-3 flex items-baseline gap-3">
+        <section className="panel order-2 lg:order-none">
+          <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 className="text-lg font-semibold text-white">{market}</h2>
             {loading && !quote ? (
-              <span className="text-sm text-gray-400">
-                Mark price: Connecting to Drift devnet…
-              </span>
+              <span className="skeleton inline-block h-4 w-48 rounded" />
             ) : quote ? (
-              <span className="text-sm text-gray-400">
+              <span className="text-sm text-gray-400 tabular-nums">
                 Mark price:{' '}
                 <span className="font-semibold text-white">{formatPrice(quote.markPrice)}</span>
-                <span className="ml-2 text-xs text-gray-500">
+                <span className="ml-2 text-xs text-gray-500 tabular-nums">
                   oracle {formatPrice(quote.oraclePrice)}
                 </span>
               </span>
@@ -310,47 +321,148 @@ export default function App() {
             )}
           </div>
           {error && !quote && (
-            <div className="mb-3 flex items-center gap-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+            <div className="alert-error mb-3">
               <span className="flex-1">
                 Couldn&apos;t reach Drift devnet: {error}
               </span>
               <button
                 onClick={retry}
-                className="rounded-md bg-red-500/20 px-2 py-1 font-semibold text-red-200 hover:bg-red-500/30"
+                className="shrink-0 rounded-md bg-red-500/20 px-2 py-1 font-semibold text-red-200 hover:bg-red-500/30"
               >
                 Retry
               </button>
             </div>
           )}
-          <div className="flex h-72 items-center justify-center rounded-lg bg-[#0a0e14] text-sm text-gray-500">
-            Price chart — Pyth feed, milestone Dec 3
+          <div className="flex h-72 flex-col items-center justify-center gap-1 rounded-lg bg-[#0a0e14] text-sm text-gray-500">
+            <span className="skeleton h-3 w-40 rounded" />
+            <span className="mt-2">Live price chart — coming in a later milestone</span>
+            <span className="text-xs text-gray-600">Mark price, funding &amp; open interest update live below</span>
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
             <div className="rounded-lg bg-[#0a0e14] p-2">
               <div className="text-gray-500">24h Change</div>
-              <div className="text-gray-300">
+              <div className="font-medium text-gray-300 tabular-nums">
                 {quote?.change24h == null ? '—' : `${quote.change24h.toFixed(2)}%`}
               </div>
             </div>
             <div className="rounded-lg bg-[#0a0e14] p-2">
               <div className="text-gray-500">Funding Rate (1h)</div>
-              <div className={quote && quote.fundingRate < 0 ? 'text-[#ff6b81]' : 'text-[#14f195]'}>
+              <div className={`font-medium tabular-nums ${quote && quote.fundingRate < 0 ? 'text-[#ff6b81]' : 'text-[#14f195]'}`}>
                 {quote ? `${quote.fundingRate.toFixed(4)}%` : loading ? '…' : '—'}
               </div>
             </div>
             <div className="rounded-lg bg-[#0a0e14] p-2">
               <div className="text-gray-500">Open Interest</div>
-              <div className="text-gray-300">
+              <div className="font-medium text-gray-300 tabular-nums">
                 {quote?.openInterest != null ? formatUsd(quote.openInterest) : loading ? '…' : '—'}
               </div>
             </div>
           </div>
         </section>
 
-        {/* Right column: fund + trade */}
-        <div className="grid gap-4">
+        {/* Right column: trade first on mobile, fund below it. */}
+        <div className="order-1 flex flex-col gap-4 lg:order-none">
+          {/* Trade panel */}
+          <section className="panel order-1 lg:order-none">
+            <h2 className="mb-3 text-lg font-semibold text-white">Trade</h2>
+            <div className="mb-3 grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setSide('long')}
+                className={`rounded-lg py-2.5 text-sm font-semibold transition-colors ${
+                  side === 'long' ? 'bg-[#14f195] text-black' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
+                }`}
+              >
+                Long
+              </button>
+              <button
+                onClick={() => setSide('short')}
+                className={`rounded-lg py-2.5 text-sm font-semibold transition-colors ${
+                  side === 'short' ? 'bg-[#ff6b81] text-black' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
+                }`}
+              >
+                Short
+              </button>
+            </div>
+            <label className="mb-1 block text-xs text-gray-400">Size (USD)</label>
+            <input
+              type="number"
+              min={0}
+              value={sizeUsd}
+              onChange={(e) => setSizeUsd(e.target.value)}
+              disabled={!connected || busy !== null}
+              className="input mb-3 w-full"
+              inputMode="decimal"
+            />
+            <label className="mb-1 block text-xs text-gray-400">
+              Leverage — <span className="font-semibold text-white tabular-nums">{leverage}x</span>
+            </label>
+            <input
+              type="range"
+              min={1}
+              max={MAX_LEVERAGE}
+              value={leverage}
+              onChange={(e) => setLeverage(parseInt(e.target.value, 10))}
+              disabled={!connected || busy !== null}
+              className="mb-1 w-full accent-[#14f195] disabled:opacity-50"
+            />
+            <div className="mb-3 min-h-4 text-xs leading-relaxed text-gray-400 tabular-nums">
+              {estBase !== null ? (
+                <>
+                  ≈ {estBase.toFixed(4)} {market.replace('-PERP', '')} · margin{' '}
+                  ${requiredMargin.toFixed(2)}
+                  {summary?.hasAccount && (
+                    <> · free ${summary.freeCollateralUsd.toFixed(2)}</>
+                  )}
+                </>
+              ) : (
+                'Set a size to see the estimated fill and margin.'
+              )}
+            </div>
+            <button
+              onClick={() => handleTrade(side)}
+              disabled={tradeDisabled || sizeNum <= 0}
+              className={`w-full rounded-lg py-2.5 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-60 ${
+                side === 'long' ? 'bg-[#14f195] text-black' : 'bg-[#ff6b81] text-black'
+              }`}
+            >
+              {!connected
+                ? 'Connect wallet to trade'
+                : busy !== null
+                  ? busy
+                  : `Place Market ${side === 'long' ? 'Long' : 'Short'} — $${sizeNum || 0} at ${leverage}x`}
+            </button>
+            {tradeError && (
+              <div className="alert-error mt-3">{tradeError}</div>
+            )}
+            {lastOrder && (
+              <div className="alert-success mt-3">
+                {lastOrder.direction === 'long' ? 'Long' : 'Short'} {lastOrder.baseAmount.toFixed(4)}{' '}
+                {lastOrder.symbol.replace('-PERP', '')} @ ${lastOrder.markPrice.toFixed(2)} —{' '}
+                margin ${lastOrder.requiredMarginUsd.toFixed(2)} ({lastOrder.effectiveLeverage.toFixed(1)}x
+                effective).
+                <span className="mt-1 block">
+                  Tx:{' '}
+                  <a
+                    href={solscanTxUrl(lastOrder.signature)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline"
+                  >
+                    {shortSig(lastOrder.signature)} ↗ Solscan devnet
+                  </a>
+                </span>
+              </div>
+            )}
+            <p className="mt-3 text-xs leading-relaxed text-gray-500">
+              Market order at the live mark price. Drift is cross-margin: the
+              slider sets the margin this trade commits (size ÷ leverage);
+              your account&apos;s effective leverage may differ if it holds
+              other collateral or positions.
+            </p>
+          </section>
+
           {/* Fund panel */}
-          <section className="rounded-xl border border-gray-800 bg-[#111827] p-4">
+          <section className="panel order-2 lg:order-none">
             <h2 className="mb-1 text-lg font-semibold text-white">Fund account</h2>
             <p className="mb-3 text-xs leading-relaxed text-gray-500">
               Drift trades against devnet USDC collateral. Everything here is
@@ -360,13 +472,13 @@ export default function App() {
               <div className="mb-3 grid grid-cols-2 gap-2 text-center text-xs">
                 <div className="rounded-lg bg-[#0a0e14] p-2">
                   <div className="text-gray-500">Collateral</div>
-                  <div className="font-semibold text-white">
+                  <div className="font-semibold text-white tabular-nums">
                     {summary.hasAccount ? `$${summary.totalCollateralUsd.toFixed(2)}` : 'no account yet'}
                   </div>
                 </div>
                 <div className="rounded-lg bg-[#0a0e14] p-2">
                   <div className="text-gray-500">Free margin</div>
-                  <div className="font-semibold text-white">
+                  <div className="font-semibold text-white tabular-nums">
                     {summary.hasAccount ? `$${summary.freeCollateralUsd.toFixed(2)}` : '—'}
                   </div>
                 </div>
@@ -376,7 +488,7 @@ export default function App() {
               <button
                 onClick={handleFund}
                 disabled={!connected || busy !== null}
-                className="flex-1 rounded-lg bg-[#14f195] py-2 text-sm font-semibold text-black disabled:opacity-50"
+                className="flex-1 rounded-lg bg-[#14f195] py-2.5 text-sm font-semibold text-black transition active:scale-[0.98] disabled:opacity-50"
               >
                 {busy === 'Funding account…' ? 'Funding…' : `Fund $${depositAmount || DEFAULT_FUND_AMOUNT_USD} (faucet + deposit)`}
               </button>
@@ -385,7 +497,7 @@ export default function App() {
               <button
                 onClick={handleFaucet}
                 disabled={!connected || busy !== null}
-                className="flex-1 rounded-lg bg-gray-800 py-2 text-xs font-semibold text-gray-200 hover:bg-gray-700 disabled:opacity-50"
+                className="flex-1 rounded-lg bg-gray-800 py-2.5 text-xs font-semibold text-gray-200 transition hover:bg-gray-700 active:scale-[0.98] disabled:opacity-50"
               >
                 {busy === 'Claiming devnet USDC…' ? 'Claiming…' : `Get $${DEFAULT_FUND_AMOUNT_USD} devnet USDC (faucet)`}
               </button>
@@ -397,13 +509,14 @@ export default function App() {
                 value={depositAmount}
                 onChange={(e) => setDepositAmount(e.target.value)}
                 disabled={!connected || busy !== null}
-                className="w-full rounded-lg border border-gray-700 bg-[#0a0e14] px-3 py-2 text-sm text-gray-300 disabled:opacity-50"
+                className="input w-full"
                 aria-label="Deposit amount (USDC)"
+                inputMode="decimal"
               />
               <button
                 onClick={handleDeposit}
                 disabled={!connected || busy !== null}
-                className="shrink-0 rounded-lg bg-gray-800 px-3 py-2 text-xs font-semibold text-gray-200 hover:bg-gray-700 disabled:opacity-50"
+                className="shrink-0 rounded-lg bg-gray-800 px-3 py-2 text-xs font-semibold text-gray-200 transition hover:bg-gray-700 active:scale-[0.98] disabled:opacity-50"
               >
                 {busy === 'Depositing…' ? 'Depositing…' : 'Deposit'}
               </button>
@@ -415,24 +528,23 @@ export default function App() {
                 value={withdrawAmount}
                 onChange={(e) => setWithdrawAmount(e.target.value)}
                 disabled={!connected || busy !== null}
-                className="w-full rounded-lg border border-gray-700 bg-[#0a0e14] px-3 py-2 text-sm text-gray-300 disabled:opacity-50"
+                className="input w-full"
                 aria-label="Withdraw amount (USDC)"
+                inputMode="decimal"
               />
               <button
                 onClick={handleWithdraw}
                 disabled={!connected || busy !== null}
-                className="shrink-0 rounded-lg bg-gray-800 px-3 py-2 text-xs font-semibold text-gray-200 hover:bg-gray-700 disabled:opacity-50"
+                className="shrink-0 rounded-lg bg-gray-800 px-3 py-2 text-xs font-semibold text-gray-200 transition hover:bg-gray-700 active:scale-[0.98] disabled:opacity-50"
               >
                 {busy === 'Withdrawing…' ? 'Withdrawing…' : 'Withdraw'}
               </button>
             </div>
             {fundError && (
-              <div className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-                {fundError}
-              </div>
+              <div className="alert-error mt-3">{fundError}</div>
             )}
             {fundMsg && (
-              <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+              <div className="alert-success mt-3">
                 {fundMsg}
                 {fundSigs.map((sig) => (
                   <span key={sig} className="mt-1 block">
@@ -461,111 +573,11 @@ export default function App() {
               .
             </p>
           </section>
-
-          {/* Trade panel */}
-          <section className="rounded-xl border border-gray-800 bg-[#111827] p-4">
-            <h2 className="mb-3 text-lg font-semibold text-white">Trade</h2>
-            <div className="mb-3 grid grid-cols-2 gap-2">
-              <button
-                onClick={() => setSide('long')}
-                className={`rounded-lg py-2 text-sm font-semibold ${
-                  side === 'long' ? 'bg-[#14f195] text-black' : 'bg-gray-800 text-gray-300'
-                }`}
-              >
-                Long
-              </button>
-              <button
-                onClick={() => setSide('short')}
-                className={`rounded-lg py-2 text-sm font-semibold ${
-                  side === 'short' ? 'bg-[#ff6b81] text-black' : 'bg-gray-800 text-gray-300'
-                }`}
-              >
-                Short
-              </button>
-            </div>
-            <label className="mb-1 block text-xs text-gray-400">Size (USD)</label>
-            <input
-              type="number"
-              min={0}
-              value={sizeUsd}
-              onChange={(e) => setSizeUsd(e.target.value)}
-              disabled={!connected || busy !== null}
-              className="mb-3 w-full rounded-lg border border-gray-700 bg-[#0a0e14] px-3 py-2 text-sm text-gray-300 disabled:opacity-50"
-            />
-            <label className="mb-1 block text-xs text-gray-400">
-              Leverage — {leverage}x
-            </label>
-            <input
-              type="range"
-              min={1}
-              max={MAX_LEVERAGE}
-              value={leverage}
-              onChange={(e) => setLeverage(parseInt(e.target.value, 10))}
-              disabled={!connected || busy !== null}
-              className="mb-1 w-full disabled:opacity-50"
-            />
-            <div className="mb-3 text-xs leading-relaxed text-gray-400">
-              {estBase !== null ? (
-                <>
-                  ≈ {estBase.toFixed(4)} {market.replace('-PERP', '')} · margin{' '}
-                  ${requiredMargin.toFixed(2)}
-                  {summary?.hasAccount && (
-                    <> · free ${summary.freeCollateralUsd.toFixed(2)}</>
-                  )}
-                </>
-              ) : (
-                'Set a size to see the estimated fill and margin.'
-              )}
-            </div>
-            <button
-              onClick={() => handleTrade(side)}
-              disabled={tradeDisabled || sizeNum <= 0}
-              className={`w-full rounded-lg py-2.5 text-sm font-semibold disabled:opacity-60 ${
-                side === 'long' ? 'bg-[#14f195] text-black' : 'bg-[#ff6b81] text-black'
-              }`}
-            >
-              {!connected
-                ? 'Connect wallet to trade'
-                : busy !== null
-                  ? busy
-                  : `Place Market ${side === 'long' ? 'Long' : 'Short'} — $${sizeNum || 0} at ${leverage}x`}
-            </button>
-            {tradeError && (
-              <div className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-                {tradeError}
-              </div>
-            )}
-            {lastOrder && (
-              <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
-                {lastOrder.direction === 'long' ? 'Long' : 'Short'} {lastOrder.baseAmount.toFixed(4)}{' '}
-                {lastOrder.symbol.replace('-PERP', '')} @ ${lastOrder.markPrice.toFixed(2)} —{' '}
-                margin ${lastOrder.requiredMarginUsd.toFixed(2)} ({lastOrder.effectiveLeverage.toFixed(1)}x
-                effective).
-                <span className="mt-1 block">
-                  Tx:{' '}
-                  <a
-                    href={solscanTxUrl(lastOrder.signature)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline"
-                  >
-                    {shortSig(lastOrder.signature)} ↗ Solscan devnet
-                  </a>
-                </span>
-              </div>
-            )}
-            <p className="mt-3 text-xs leading-relaxed text-gray-500">
-              Market order at the live mark price. Drift is cross-margin: the
-              slider sets the margin this trade commits (size ÷ leverage);
-              your account&apos;s effective leverage may differ if it holds
-              other collateral or positions.
-            </p>
-          </section>
         </div>
 
         {/* Positions — live (Dec 5): 2s poll, PnL + liq. price + close */}
-        <section className="rounded-xl border border-gray-800 bg-[#111827] p-4 lg:col-span-2">
-          <div className="mb-3 flex items-baseline gap-3">
+        <section className="panel order-3 lg:order-none lg:col-span-2">
+          <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 className="text-lg font-semibold text-white">Positions</h2>
             <span className="text-xs text-gray-500">
               {positionsLoading
@@ -576,12 +588,12 @@ export default function App() {
             </span>
           </div>
           {positionsError && (
-            <div className="mb-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+            <div className="alert-error mb-3">
               Couldn&apos;t load positions: {positionsError}
             </div>
           )}
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[760px] text-left text-sm">
               <thead>
                 <tr className="text-xs text-gray-500">
                   <th className="py-2 pr-4 font-medium">Market</th>
@@ -595,14 +607,21 @@ export default function App() {
                 </tr>
               </thead>
               <tbody>
-                {positions.length === 0 ? (
+                {positions.length === 0 && positionsLoading && connected ? (
+                  <>
+                    <tr className="border-t border-gray-800">
+                      <td colSpan={8} className="py-3"><span className="skeleton block h-4 w-full rounded" /></td>
+                    </tr>
+                    <tr className="border-t border-gray-800">
+                      <td colSpan={8} className="py-3"><span className="skeleton block h-4 w-3/4 rounded" /></td>
+                    </tr>
+                  </>
+                ) : positions.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-6 text-center text-gray-500">
                       {!connected
                         ? 'Connect a wallet to see your positions.'
-                        : positionsLoading
-                          ? 'Loading positions…'
-                          : 'No open positions — place a market order above to open one.'}
+                        : 'No open positions — place a market order above to open one.'}
                     </td>
                   </tr>
                 ) : (
@@ -611,31 +630,31 @@ export default function App() {
                     const closing = closingSymbol === pos.market;
                     return (
                       <tr key={pos.market} className="border-t border-gray-800">
-                        <td className="py-2 pr-4 font-medium text-white">{pos.market}</td>
+                        <td className="py-2 pr-4 font-medium whitespace-nowrap text-white">{pos.market}</td>
                         <td
-                          className={`py-2 pr-4 font-semibold ${
+                          className={`py-2 pr-4 font-semibold whitespace-nowrap ${
                             pos.direction === 'long' ? 'text-[#14f195]' : 'text-[#ff6b81]'
                           }`}
                         >
                           {pos.direction === 'long' ? 'Long' : 'Short'}
                         </td>
-                        <td className="py-2 pr-4">
+                        <td className="py-2 pr-4 whitespace-nowrap tabular-nums">
                           {pos.baseAmount.toFixed(4)} {pos.market.replace('-PERP', '')}
                           <span className="block text-xs text-gray-500">
                             ${notional.toFixed(2)}
                           </span>
                         </td>
-                        <td className="py-2 pr-4">{formatPrice(pos.entryPrice)}</td>
-                        <td className="py-2 pr-4">{formatPrice(pos.markPrice)}</td>
+                        <td className="py-2 pr-4 whitespace-nowrap tabular-nums">{formatPrice(pos.entryPrice)}</td>
+                        <td className="py-2 pr-4 whitespace-nowrap tabular-nums">{formatPrice(pos.markPrice)}</td>
                         <td
-                          className={`py-2 pr-4 font-semibold ${
+                          className={`py-2 pr-4 font-semibold whitespace-nowrap tabular-nums ${
                             pos.unrealizedPnl >= 0 ? 'text-[#14f195]' : 'text-[#ff6b81]'
                           }`}
                         >
                           {pos.unrealizedPnl >= 0 ? '+' : ''}
                           ${pos.unrealizedPnl.toFixed(2)}
                         </td>
-                        <td className="py-2 pr-4">
+                        <td className="py-2 pr-4 whitespace-nowrap tabular-nums">
                           {pos.liquidationPrice != null
                             ? formatPrice(pos.liquidationPrice)
                             : '—'}
@@ -644,7 +663,7 @@ export default function App() {
                           <button
                             onClick={() => handleClose(pos.market)}
                             disabled={!connected || busy !== null || closing}
-                            className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs font-semibold text-gray-200 hover:bg-[#ff6b81] hover:text-black disabled:opacity-50"
+                            className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-gray-200 transition hover:bg-[#ff6b81] hover:text-black active:scale-[0.98] disabled:opacity-50"
                           >
                             {closing ? 'Closing…' : 'Close'}
                           </button>
@@ -657,12 +676,10 @@ export default function App() {
             </table>
           </div>
           {closeError && (
-            <div className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-              {closeError}
-            </div>
+            <div className="alert-error mt-3">{closeError}</div>
           )}
           {lastClose && (
-            <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+            <div className="alert-success mt-3">
               Closed {lastClose.direction === 'long' ? 'Long' : 'Short'}{' '}
               {lastClose.baseAmount.toFixed(4)} {lastClose.symbol.replace('-PERP', '')} @{' '}
               ${lastClose.markPrice.toFixed(2)} — realized PnL{' '}
@@ -693,7 +710,7 @@ export default function App() {
         </section>
 
         {/* Order history — this session only (Dec 5) */}
-        <section className="rounded-xl border border-gray-800 bg-[#111827] p-4 lg:col-span-2">
+        <section className="panel order-4 lg:order-none lg:col-span-2">
           <h2 className="mb-1 text-lg font-semibold text-white">Order history</h2>
           <p className="mb-3 text-xs leading-relaxed text-gray-500">
             Orders placed or closed in this session. Drift has no lightweight
@@ -702,7 +719,7 @@ export default function App() {
             here.
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[680px] text-left text-sm">
               <thead>
                 <tr className="text-xs text-gray-500">
                   <th className="py-2 pr-4 font-medium">Time</th>
@@ -724,12 +741,12 @@ export default function App() {
                 ) : (
                   orderHistory.map((rec) => (
                     <tr key={rec.id} className="border-t border-gray-800">
-                      <td className="py-2 pr-4 text-gray-400">
+                      <td className="py-2 pr-4 whitespace-nowrap text-gray-400 tabular-nums">
                         {rec.time.toLocaleTimeString('en-GB')}
                       </td>
-                      <td className="py-2 pr-4 font-medium text-white">{rec.symbol}</td>
+                      <td className="py-2 pr-4 font-medium whitespace-nowrap text-white">{rec.symbol}</td>
                       <td
-                        className={`py-2 pr-4 font-semibold ${
+                        className={`py-2 pr-4 font-semibold whitespace-nowrap ${
                           rec.action === 'close'
                             ? 'text-gray-300'
                             : rec.direction === 'long'
@@ -740,12 +757,12 @@ export default function App() {
                         {rec.action === 'close' ? 'Close ' : 'Open '}
                         {rec.direction === 'long' ? 'Long' : 'Short'}
                       </td>
-                      <td className="py-2 pr-4">
+                      <td className="py-2 pr-4 whitespace-nowrap tabular-nums">
                         {rec.baseAmount.toFixed(4)} {rec.symbol.replace('-PERP', '')}
                       </td>
-                      <td className="py-2 pr-4">{formatPrice(rec.price)}</td>
+                      <td className="py-2 pr-4 whitespace-nowrap tabular-nums">{formatPrice(rec.price)}</td>
                       <td
-                        className={`py-2 pr-4 font-semibold ${
+                        className={`py-2 pr-4 font-semibold whitespace-nowrap tabular-nums ${
                           rec.realizedPnlUsd == null
                             ? 'text-gray-500'
                             : rec.realizedPnlUsd >= 0
@@ -757,7 +774,7 @@ export default function App() {
                           ? '—'
                           : `${rec.realizedPnlUsd >= 0 ? '+' : ''}$${rec.realizedPnlUsd.toFixed(2)}`}
                       </td>
-                      <td className="py-2">
+                      <td className="py-2 whitespace-nowrap">
                         <a
                           href={solscanTxUrl(rec.signature)}
                           target="_blank"
@@ -777,9 +794,24 @@ export default function App() {
       </main>
 
       <footer className="border-t border-gray-800 px-4 py-3 text-center text-xs text-gray-500">
-        PerpPilot — Solana Perps &amp; Prediction Markets Hackathon · Devnet demo · Built
-        during the hackathon, Dec 2026
+        PerpPilot — Solana Perps &amp; Prediction Markets Hackathon · Devnet demo ·
+        no real funds · Built during the hackathon, Dec 2026
       </footer>
     </div>
+  );
+}
+
+// Providers live here (not main.tsx) so the lazy split in main.tsx keeps
+// React + the loading shell as the only initial chunk — everything Solana
+// (web3.js, wallet adapters, Drift SDK) arrives in the lazy chunk.
+export default function App() {
+  return (
+    <ConnectionProvider endpoint={RPC_URL}>
+      <WalletProvider wallets={wallets} autoConnect>
+        <WalletModalProvider>
+          <Terminal />
+        </WalletModalProvider>
+      </WalletProvider>
+    </ConnectionProvider>
   );
 }

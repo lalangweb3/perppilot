@@ -24,3 +24,96 @@ body {
   background: #1f2937;
   border-radius: 4px;
 }
+
+/* ---- PerpPilot shared UI (milestone 6 Dec polish) ---- */
+
+/* One panel style for every section — same bg, border, radius, padding. */
+.panel {
+  border: 1px solid #1f2937;
+  border-radius: 0.75rem;
+  background: #111827;
+  padding: 1rem;
+}
+@media (min-width: 640px) {
+  .panel {
+    padding: 1.25rem;
+  }
+}
+
+/* Consistent alert boxes (error / success) used by every panel. */
+.alert-error {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid rgb(239 68 68 / 0.4);
+  border-radius: 0.5rem;
+  background: rgb(239 68 68 / 0.1);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: #fca5a5;
+}
+.alert-success {
+  border: 1px solid rgb(16 185 129 / 0.4);
+  border-radius: 0.5rem;
+  background: rgb(16 185 129 / 0.1);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: #6ee7b7;
+}
+
+/* Consistent text/number inputs. */
+.input {
+  border: 1px solid #374151;
+  border-radius: 0.5rem;
+  background: #0a0e14;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: #d1d5db;
+}
+.input:disabled {
+  opacity: 0.5;
+}
+.input:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #14f195;
+  outline-offset: 2px;
+}
+
+/* Skeleton shimmer for loading states (price line, position rows, app shell). */
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+.skeleton {
+  background: #1f2937;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+/* Wallet-adapter connect button, restyled to match the terminal theme. */
+.wallet-adapter-button {
+  background: #1f2937 !important;
+  color: #e5e7eb !important;
+  font-size: 0.875rem !important;
+  font-weight: 600 !important;
+  height: 40px !important;
+  border-radius: 0.5rem !important;
+  padding: 0 0.875rem !important;
+}
+.wallet-adapter-button:hover {
+  background: #374151 !important;
+}
+.wallet-adapter-button:not([disabled]):focus-visible {
+  outline: 2px solid #14f195;
+  outline-offset: 2px;
+}
+.wallet-adapter-modal-wrapper {
+  background: #111827 !important;
+}
