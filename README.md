@@ -3,6 +3,8 @@
 A clean, fast perpetuals trading terminal on Solana, powered by Drift Protocol.
 Built for the **Solana Perps + Prediction Markets Hackathon** (Dec 2026).
 
+Repository: https://github.com/lalangweb3/perppilot
+
 > **Devnet only.** No real funds, no mainnet, no real money — ever.
 > Every trade in the demo is a real transaction on Solana devnet.
 
