@@ -109,6 +109,28 @@ npm run trade:e2e            # full on-chain E2E with a throwaway wallet:
                              # RPC airdrop is unavailable).
 ```
 
+## Deploy (Vercel preview)
+
+Ready to deploy — `vercel.json` pins the Vite settings
+(`npm run build` → `dist`). No account was created from this VM and no
+card is involved (Hobby free tier).
+
+```bash
+npx vercel --yes          # first run: logs in via browser OAuth, links project
+npx vercel --prod         # production deploy (only when ready)
+```
+
+Environment (optional, dashboard → Project → Settings → Environment
+Variables): `VITE_RPC_URL` — devnet RPC endpoint, e.g. a free Helius
+devnet URL. Without it the app falls back to the public
+`https://api.devnet.solana.com`. No secrets are needed: the app is
+devnet-only and never holds keys.
+
+> Status 6 Dec: deploy NOT yet run from this VM — no Vercel auth is
+> stored here (`vercel status` → `not_connected`, no `~/.vercel`, no
+> `VERCEL_TOKEN`), and `npx vercel` needs a browser OAuth login. From
+> the browser (or any logged-in machine) it is one command above.
+
 ## Status
 
 Phase 1 scaffold (Dec 2): structure + UI skeleton + README. Milestone Dec 3:
@@ -116,7 +138,9 @@ live prices. **Milestone Dec 4 (Dec 3, this commit): trade execution —
 faucet mint, fund/deposit/withdraw, market long/short with leverage slider,
 tx signatures + Solscan devnet links.** Trading logic lands Dec 3–5 per
 `PLAN.md`. Full build plan, track decision and risks:
-see **[PLAN.md](PLAN.md)**.
+see **[PLAN.md](PLAN.md)**. **Milestone 6 Dec: UI polish + code-splitting
+(initial JS 5.96 MB → 229 kB; lazy Drift chunk loads on mount) +
+Vercel preview config ready (deploy pending browser OAuth login).**
 
 ## License
 
