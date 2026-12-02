@@ -11,9 +11,10 @@ export const RPC_URL =
 // Devnet USDC for Drift collateral: Drift app faucet (devnet).
 export const FAUCET_URL = 'https://faucet.solana.com';
 
-// Perp markets to support at launch. Indices are verified against the
-// Drift devnet deployment at the integration milestone (Dec 3) — do not
-// assume mainnet indices match devnet.
+// Perp markets to support at launch. Indices VERIFIED against the Drift
+// devnet deployment 3 Dec 2026 (scripts/smoke-drift-devnet.mjs):
+//   0 = SOL-PERP, 1 = BTC-PERP, 2 = ETH-PERP
+// (further devnet markets exist: 3 APT, 4 1MBONK, 5 POL, 6 ARB, 7 DOGE).
 export const MARKETS = [
   { symbol: 'SOL-PERP', marketIndex: 0 },
   { symbol: 'BTC-PERP', marketIndex: 1 },

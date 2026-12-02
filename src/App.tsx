@@ -2,6 +2,19 @@ import { useState } from 'react';
 import { useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import { MARKETS } from './lib/config';
+import { useMarketQuote } from './lib/useMarketQuote';
+
+function formatPrice(price: number): string {
+  return price >= 1000
+    ? `$${price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : `$${price.toFixed(4)}`;
+}
+
+function formatUsd(value: number): string {
+  if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(2)}M`;
+  if (value >= 1_000) return `$${(value / 1_000).toFixed(1)}K`;
+  return `$${value.toFixed(0)}`;
+}
 
 // Phase 1 UI SKELETON — layout only, no trading logic yet.
 // Real data + actions land Dec 3–5 (see PLAN.md). Everything interactive
@@ -11,6 +24,7 @@ export default function App() {
   const { connected, publicKey } = useWallet();
   const [market, setMarket] = useState<string>('SOL-PERP');
   const [side, setSide] = useState<'long' | 'short'>('long');
+  const { quote, loading, error, retry } = useMarketQuote(market);
 
   return (
     <div className="min-h-screen bg-[#0a0e14] text-gray-200">
@@ -60,23 +74,56 @@ export default function App() {
         <section className="rounded-xl border border-gray-800 bg-[#111827] p-4">
           <div className="mb-3 flex items-baseline gap-3">
             <h2 className="text-lg font-semibold text-white">{market}</h2>
-            <span className="text-sm text-gray-400">Mark price: — (wiring Dec 3)</span>
+            {loading && !quote ? (
+              <span className="text-sm text-gray-400">
+                Mark price: Connecting to Drift devnet…
+              </span>
+            ) : quote ? (
+              <span className="text-sm text-gray-400">
+                Mark price:{' '}
+                <span className="font-semibold text-white">{formatPrice(quote.markPrice)}</span>
+                <span className="ml-2 text-xs text-gray-500">
+                  oracle {formatPrice(quote.oraclePrice)}
+                </span>
+              </span>
+            ) : (
+              <span className="text-sm text-red-400">Mark price unavailable</span>
+            )}
           </div>
+          {error && !quote && (
+            <div className="mb-3 flex items-center gap-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+              <span className="flex-1">
+                Couldn&apos;t reach Drift devnet: {error}
+              </span>
+              <button
+                onClick={retry}
+                className="rounded-md bg-red-500/20 px-2 py-1 font-semibold text-red-200 hover:bg-red-500/30"
+              >
+                Retry
+              </button>
+            </div>
+          )}
           <div className="flex h-72 items-center justify-center rounded-lg bg-[#0a0e14] text-sm text-gray-500">
             Price chart — Pyth feed, milestone Dec 3
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
             <div className="rounded-lg bg-[#0a0e14] p-2">
               <div className="text-gray-500">24h Change</div>
-              <div className="text-gray-300">—</div>
+              <div className="text-gray-300">
+                {quote?.change24h == null ? '—' : `${quote.change24h.toFixed(2)}%`}
+              </div>
             </div>
             <div className="rounded-lg bg-[#0a0e14] p-2">
-              <div className="text-gray-500">Funding Rate</div>
-              <div className="text-gray-300">—</div>
+              <div className="text-gray-500">Funding Rate (1h)</div>
+              <div className={quote && quote.fundingRate < 0 ? 'text-[#ff6b81]' : 'text-[#14f195]'}>
+                {quote ? `${quote.fundingRate.toFixed(4)}%` : loading ? '…' : '—'}
+              </div>
             </div>
             <div className="rounded-lg bg-[#0a0e14] p-2">
               <div className="text-gray-500">Open Interest</div>
-              <div className="text-gray-300">—</div>
+              <div className="text-gray-300">
+                {quote?.openInterest != null ? formatUsd(quote.openInterest) : loading ? '…' : '—'}
+              </div>
             </div>
           </div>
         </section>
