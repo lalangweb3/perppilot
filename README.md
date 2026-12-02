@@ -70,10 +70,52 @@ needed — devnet only.
    with entry price, live PnL and a Solscan devnet link.
 4. Watch PnL move → **Close** → realized PnL + tx link.
 
+## Devnet USDC faucet (collateral)
+
+Drift trades against devnet USDC (mint
+`8zGuJQqwhZafTah7Uc7Z4tXRnguqkn5KLFAP8oV6PHe2`, spot market 0). The app
+mints it programmatically — no external site needed:
+
+- **In-app:** "Fund $100 (faucet + deposit)" mints devnet USDC via the
+  Drift token-faucet program (`V4v1mQiAdLz4qwckEb45WqHYceYizoib39cDBHSWfaB`,
+  verified on-chain: its derived mint-authority PDA matches the USDC
+  mint's actual mint authority), creates your Drift user account, and
+  deposits — in a single transaction for a fresh wallet.
+- **Fallback:** the Drift app on devnet — https://app.drift.trade
+  (switch network to Devnet → Deposit → Faucet).
+- **Gas:** free devnet SOL at https://faucet.solana.com (the RPC
+  `requestAirdrop` endpoint is closed on this cluster since Dec 2026).
+
+Leverage note: Drift is cross-margin — there is no per-order leverage
+parameter. The slider sets the margin the trade commits
+(`margin = size ÷ leverage`); the order is only placed when free
+collateral covers `max(size/leverage, size × initial-margin-ratio)`.
+See the margin-model comment in `src/lib/drift.ts`.
+
+## Testing
+
+```bash
+npm run build                # tsc + vite — must be green
+npm run smoke:drift          # read-only Drift devnet check (M3)
+npm run verify:instructions  # builds + serializes the M4 transactions
+                             # (faucet mint, init user, market order)
+                             # without broadcasting — no funds needed
+npm run trade:e2e            # full on-chain E2E with a throwaway wallet:
+                             # faucet -> deposit -> market long -> position
+                             # -> close -> withdraw. Needs 2 devnet SOL on
+                             # the throwaway wallet first (see
+                             # scripts/trade-e2e-devnet.mjs header — the
+                             # script prints the address + steps when the
+                             # RPC airdrop is unavailable).
+```
+
 ## Status
 
-Phase 1 scaffold (Dec 2): structure + UI skeleton + README. Trading logic
-lands Dec 3–5 per `PLAN.md`. Full build plan, track decision and risks:
+Phase 1 scaffold (Dec 2): structure + UI skeleton + README. Milestone Dec 3:
+live prices. **Milestone Dec 4 (Dec 3, this commit): trade execution —
+faucet mint, fund/deposit/withdraw, market long/short with leverage slider,
+tx signatures + Solscan devnet links.** Trading logic lands Dec 3–5 per
+`PLAN.md`. Full build plan, track decision and risks:
 see **[PLAN.md](PLAN.md)**.
 
 ## License

@@ -6,3 +6,6 @@ dist-ssr
 .DS_Store
 
 *.tsbuildinfo
+
+# E2E throwaway keypair (devnet only, never commit — even throwaway keys)
+scripts/.e2e-throwaway-keypair.json

@@ -170,6 +170,39 @@ Drift, oracle Pyth, dan wallet Solana — bukan simulasi di server.
 | **3 Des** | Integrasi baca: DriftClient devnet, harga mark SOL-PERP live, verifikasi indeks market devnet, klaim Helius gratis (opsional) | Harga live di UI |
 | **4 Des** | Eksekusi trade: deposit collateral + market long/short + leverage, tx link Solscan devnet | Trade pertama end-to-end di devnet |
 | **5 Des** | Positions & PnL + close; riwayat order | Siklus trade lengkap jalan |
+
+### Milestone 4 — SELESAI 3 Des 2026 (commit `feat: trade execution`)
+
+- `src/lib/drift.ts`: `ensureUserAccount` / `hasDriftUserAccount`
+  (`addUser()` — `hasUser()` saja tidak cukup, hanya cek map lokal),
+  `mintDevnetUsdc`, `fundAccountWithFaucet` (faucet + init + deposit
+  1 tx via `initializeUserAccountForDevnet`), `depositCollateral`,
+  `withdrawCollateral`, `fetchAccountSummary`, `placeMarketOrder`
+  (market long/short, `base = floor(size/mark × 1e9)`), `fetchPositions`
+  (fondasi read-only untuk M5; harga likuidasi masih TODO M5).
+- Leverage: Drift cross-margin, tanpa parameter leverage per order —
+  slider = margin yang dikomit (`size/leverage`), order butuh free
+  collateral ≥ `max(size/leverage, size × marginRatioInitial/10000)`
+  (SOL-PERP initial margin 5,00% — diverifikasi dari market account).
+- Faucet USDC devnet TERVERIFIKASI: program token-faucet
+  `V4v1mQiAdLz4qwckEb45WqHYceYizoib39cDBHSWfaB`, mint USDC
+  `8zGuJQqwhZafTah7Uc7Z4tXRnguqkn5KLFAP8oV6PHe2` — PDA mint-authority
+  turunannya cocok dengan mint authority on-chain; `mint_to_user`
+  tanpa cap per panggilan. Fallback: aplikasi Drift devnet
+  (https://app.drift.trade → Deposit → Faucet).
+- Verifikasi: `npm run build` HIJAU; `npm run smoke:drift` PASS (M3
+  utuh, mark $89,52); `npm run verify:instructions` PASS — instruksi
+  faucet-mint (350 B), init-user (395 B), placePerpOrder LONG (408 B)
+  berhasil dibangun + diserialisasi tanpa broadcast.
+- **E2E on-chain BELUM tuntas (blocker): RPC `requestAirdrop` devnet
+  TUTUP (410 Gone) — SOL faucet hanya lewat web
+  https://faucet.solana.com. Skrip `npm run trade:e2e` sudah siap dan
+  sudah menguji jalur blokirnya: keypair throwaway tersimpan di
+  `scripts/.e2e-throwaway-keypair.json` (gitignored),
+  alamat `Hi2DMEAS3We6DtjxUhzav5vFJM9hRDuNENWD7295qjwL` — danai 2 SOL
+  devnet via browser lalu re-run untuk eksekusi penuh (faucet → deposit
+  → long → posisi → close → withdraw). Alternatif: klaim Helius gratis
+  (bagian dari hackathon) untuk RPC + faucet.
 | **6 Des** | Polish UI (tema terminal gelap, mobile), error handling, deploy preview Vercel | Demo live di Vercel |
 | **7 Des** | Uji end-to-end penuh dengan wallet fresh; perbaiki bug; rekam video demo (maks 3 mnt) | Video demo + demo stabil |
 | **8 Des** | README final (setup, "How Solana is used", screenshot), paket submit; **submit hanya setelah OK Yoga** | Submission terkirim sebelum 9 Des 04:00 WIB |

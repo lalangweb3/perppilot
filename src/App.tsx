@@ -1,8 +1,23 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
-import { MARKETS } from './lib/config';
+import type { IWallet } from '@drift-labs/sdk';
+import { FAUCET_URL, MARKETS } from './lib/config';
 import { useMarketQuote } from './lib/useMarketQuote';
+import {
+  DEFAULT_FUND_AMOUNT_USD,
+  DRIFT_APP_URL,
+  MAX_LEVERAGE,
+  depositCollateral,
+  fetchAccountSummary,
+  friendlyTradeError,
+  fundAccountWithFaucet,
+  mintDevnetUsdc,
+  placeMarketOrder,
+  solscanTxUrl,
+  withdrawCollateral,
+} from './lib/drift';
+import type { AccountSummary, PlacedOrder } from './lib/drift';
 
 function formatPrice(price: number): string {
   return price >= 1000
@@ -16,15 +31,159 @@ function formatUsd(value: number): string {
   return `$${value.toFixed(0)}`;
 }
 
-// Phase 1 UI SKELETON — layout only, no trading logic yet.
-// Real data + actions land Dec 3–5 (see PLAN.md). Everything interactive
-// below is intentionally disabled/placeholder so the demo never pretends
-// to trade before the Drift integration is wired.
+function shortSig(sig: string): string {
+  return `${sig.slice(0, 8)}…${sig.slice(-8)}`;
+}
+
+// Phase 2 UI — live prices (Dec 3) + trade execution (Dec 4).
+// Positions table + close action land Dec 5 (see PLAN.md).
 export default function App() {
-  const { connected, publicKey } = useWallet();
+  const { connected, publicKey, wallet } = useWallet();
   const [market, setMarket] = useState<string>('SOL-PERP');
   const [side, setSide] = useState<'long' | 'short'>('long');
   const { quote, loading, error, retry } = useMarketQuote(market);
+
+  // Trade state
+  const [sizeUsd, setSizeUsd] = useState('100');
+  const [leverage, setLeverage] = useState(5);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [tradeError, setTradeError] = useState<string | null>(null);
+  const [lastOrder, setLastOrder] = useState<PlacedOrder | null>(null);
+
+  // Fund state
+  const [depositAmount, setDepositAmount] = useState(String(DEFAULT_FUND_AMOUNT_USD));
+  const [withdrawAmount, setWithdrawAmount] = useState('10');
+  const [fundMsg, setFundMsg] = useState<string | null>(null);
+  const [fundError, setFundError] = useState<string | null>(null);
+  const [fundSigs, setFundSigs] = useState<string[]>([]);
+  const [summary, setSummary] = useState<AccountSummary | null>(null);
+
+  // The adapter object identity is stable across renders; cast at this
+  // boundary only (same pattern as useMarketQuote).
+  const adapter = wallet?.adapter ?? null;
+  const driftWallet = (adapter as unknown as IWallet | null) ?? null;
+
+  const refreshSummary = useCallback(async () => {
+    if (!driftWallet) {
+      setSummary(null);
+      return;
+    }
+    try {
+      setSummary(await fetchAccountSummary(driftWallet));
+    } catch {
+      // Read-only summary must never break trading — trade errors surface
+      // on the action that needs them.
+    }
+  }, [driftWallet]);
+
+  useEffect(() => {
+    void refreshSummary();
+  }, [refreshSummary]);
+
+  const sizeNum = parseFloat(sizeUsd) || 0;
+  const estBase = quote && sizeNum > 0 ? sizeNum / quote.markPrice : null;
+  // Margin the slider commits: size / leverage (see margin-model comment
+  // in lib/drift.ts — Drift is cross-margin, there is no per-order
+  // leverage parameter; this is the margin the trade must be backed by).
+  const requiredMargin = sizeNum > 0 ? sizeNum / leverage : 0;
+
+  const runAction = async (
+    label: string,
+    fn: () => Promise<void>,
+    setErr: (msg: string | null) => void,
+  ) => {
+    setErr(null);
+    setBusy(label);
+    try {
+      await fn();
+    } catch (e) {
+      setErr(friendlyTradeError(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleTrade = (direction: 'long' | 'short') => {
+    if (!connected || !driftWallet) return;
+    setLastOrder(null);
+    void runAction(`Placing ${direction} order…`, async () => {
+      const res = await placeMarketOrder({
+        symbol: market,
+        direction,
+        sizeUsd: sizeNum,
+        leverage,
+        adapterWallet: driftWallet,
+      });
+      setLastOrder(res);
+      setSide(direction);
+      void refreshSummary();
+    }, setTradeError);
+  };
+
+  const handleFund = () => {
+    if (!connected || !driftWallet) return;
+    setFundMsg(null);
+    setFundSigs([]);
+    void runAction('Funding account…', async () => {
+      const { signatures } = await fundAccountWithFaucet(
+        parseFloat(depositAmount) || DEFAULT_FUND_AMOUNT_USD,
+        driftWallet,
+      );
+      setFundSigs(signatures);
+      setFundMsg(
+        `Funded $${parseFloat(depositAmount) || DEFAULT_FUND_AMOUNT_USD} devnet USDC into Drift.`,
+      );
+      void refreshSummary();
+    }, setFundError);
+  };
+
+  const handleFaucet = () => {
+    if (!connected || !driftWallet) return;
+    setFundMsg(null);
+    setFundSigs([]);
+    void runAction('Claiming devnet USDC…', async () => {
+      const { signature } = await mintDevnetUsdc(
+        DEFAULT_FUND_AMOUNT_USD,
+        driftWallet,
+      );
+      setFundSigs([signature]);
+      setFundMsg(
+        `Claimed $${DEFAULT_FUND_AMOUNT_USD} devnet USDC to your wallet. Deposit it below to trade.`,
+      );
+    }, setFundError);
+  };
+
+  const handleDeposit = () => {
+    if (!connected || !driftWallet) return;
+    setFundMsg(null);
+    setFundSigs([]);
+    void runAction('Depositing…', async () => {
+      const sig = await depositCollateral(
+        parseFloat(depositAmount) || 0,
+        driftWallet,
+      );
+      setFundSigs([sig]);
+      setFundMsg(`Deposited $${parseFloat(depositAmount) || 0} USDC into Drift.`);
+      void refreshSummary();
+    }, setFundError);
+  };
+
+  const handleWithdraw = () => {
+    if (!connected || !driftWallet) return;
+    setFundMsg(null);
+    setFundSigs([]);
+    void runAction('Withdrawing…', async () => {
+      const sig = await withdrawCollateral(
+        parseFloat(withdrawAmount) || 0,
+        driftWallet,
+      );
+      setFundSigs([sig]);
+      setFundMsg(`Withdrew $${parseFloat(withdrawAmount) || 0} USDC back to your wallet.`);
+      void refreshSummary();
+    }, setFundError);
+  };
+
+  const tradeDisabled = !connected || busy !== null || !quote;
 
   return (
     <div className="min-h-screen bg-[#0a0e14] text-gray-200">
@@ -128,48 +287,221 @@ export default function App() {
           </div>
         </section>
 
-        {/* Trade panel */}
-        <section className="rounded-xl border border-gray-800 bg-[#111827] p-4">
-          <h2 className="mb-3 text-lg font-semibold text-white">Trade</h2>
-          <div className="mb-3 grid grid-cols-2 gap-2">
+        {/* Right column: fund + trade */}
+        <div className="grid gap-4">
+          {/* Fund panel */}
+          <section className="rounded-xl border border-gray-800 bg-[#111827] p-4">
+            <h2 className="mb-1 text-lg font-semibold text-white">Fund account</h2>
+            <p className="mb-3 text-xs leading-relaxed text-gray-500">
+              Drift trades against devnet USDC collateral. Everything here is
+              free testnet value — no real funds.
+            </p>
+            {connected && summary && (
+              <div className="mb-3 grid grid-cols-2 gap-2 text-center text-xs">
+                <div className="rounded-lg bg-[#0a0e14] p-2">
+                  <div className="text-gray-500">Collateral</div>
+                  <div className="font-semibold text-white">
+                    {summary.hasAccount ? `$${summary.totalCollateralUsd.toFixed(2)}` : 'no account yet'}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-[#0a0e14] p-2">
+                  <div className="text-gray-500">Free margin</div>
+                  <div className="font-semibold text-white">
+                    {summary.hasAccount ? `$${summary.freeCollateralUsd.toFixed(2)}` : '—'}
+                  </div>
+                </div>
+              </div>
+            )}
+            <div className="mb-2 flex gap-2">
+              <button
+                onClick={handleFund}
+                disabled={!connected || busy !== null}
+                className="flex-1 rounded-lg bg-[#14f195] py-2 text-sm font-semibold text-black disabled:opacity-50"
+              >
+                {busy === 'Funding account…' ? 'Funding…' : `Fund $${depositAmount || DEFAULT_FUND_AMOUNT_USD} (faucet + deposit)`}
+              </button>
+            </div>
+            <div className="mb-2 flex gap-2">
+              <button
+                onClick={handleFaucet}
+                disabled={!connected || busy !== null}
+                className="flex-1 rounded-lg bg-gray-800 py-2 text-xs font-semibold text-gray-200 hover:bg-gray-700 disabled:opacity-50"
+              >
+                {busy === 'Claiming devnet USDC…' ? 'Claiming…' : `Get $${DEFAULT_FUND_AMOUNT_USD} devnet USDC (faucet)`}
+              </button>
+            </div>
+            <div className="mb-2 flex gap-2">
+              <input
+                type="number"
+                min={0}
+                value={depositAmount}
+                onChange={(e) => setDepositAmount(e.target.value)}
+                disabled={!connected || busy !== null}
+                className="w-full rounded-lg border border-gray-700 bg-[#0a0e14] px-3 py-2 text-sm text-gray-300 disabled:opacity-50"
+                aria-label="Deposit amount (USDC)"
+              />
+              <button
+                onClick={handleDeposit}
+                disabled={!connected || busy !== null}
+                className="shrink-0 rounded-lg bg-gray-800 px-3 py-2 text-xs font-semibold text-gray-200 hover:bg-gray-700 disabled:opacity-50"
+              >
+                {busy === 'Depositing…' ? 'Depositing…' : 'Deposit'}
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="number"
+                min={0}
+                value={withdrawAmount}
+                onChange={(e) => setWithdrawAmount(e.target.value)}
+                disabled={!connected || busy !== null}
+                className="w-full rounded-lg border border-gray-700 bg-[#0a0e14] px-3 py-2 text-sm text-gray-300 disabled:opacity-50"
+                aria-label="Withdraw amount (USDC)"
+              />
+              <button
+                onClick={handleWithdraw}
+                disabled={!connected || busy !== null}
+                className="shrink-0 rounded-lg bg-gray-800 px-3 py-2 text-xs font-semibold text-gray-200 hover:bg-gray-700 disabled:opacity-50"
+              >
+                {busy === 'Withdrawing…' ? 'Withdrawing…' : 'Withdraw'}
+              </button>
+            </div>
+            {fundError && (
+              <div className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                {fundError}
+              </div>
+            )}
+            {fundMsg && (
+              <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                {fundMsg}
+                {fundSigs.map((sig) => (
+                  <span key={sig} className="mt-1 block">
+                    Tx:{' '}
+                    <a
+                      href={solscanTxUrl(sig)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline"
+                    >
+                      {shortSig(sig)} ↗ Solscan devnet
+                    </a>
+                  </span>
+                ))}
+              </div>
+            )}
+            <p className="mt-3 text-xs leading-relaxed text-gray-500">
+              Need gas?{' '}
+              <a href={FAUCET_URL} target="_blank" rel="noreferrer" className="text-[#14f195] underline">
+                Faucet SOL (devnet)
+              </a>
+              {' '}· USDC faucet also in the{' '}
+              <a href={DRIFT_APP_URL} target="_blank" rel="noreferrer" className="text-[#14f195] underline">
+                Drift app (devnet)
+              </a>
+              .
+            </p>
+          </section>
+
+          {/* Trade panel */}
+          <section className="rounded-xl border border-gray-800 bg-[#111827] p-4">
+            <h2 className="mb-3 text-lg font-semibold text-white">Trade</h2>
+            <div className="mb-3 grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setSide('long')}
+                className={`rounded-lg py-2 text-sm font-semibold ${
+                  side === 'long' ? 'bg-[#14f195] text-black' : 'bg-gray-800 text-gray-300'
+                }`}
+              >
+                Long
+              </button>
+              <button
+                onClick={() => setSide('short')}
+                className={`rounded-lg py-2 text-sm font-semibold ${
+                  side === 'short' ? 'bg-[#ff6b81] text-black' : 'bg-gray-800 text-gray-300'
+                }`}
+              >
+                Short
+              </button>
+            </div>
+            <label className="mb-1 block text-xs text-gray-400">Size (USD)</label>
+            <input
+              type="number"
+              min={0}
+              value={sizeUsd}
+              onChange={(e) => setSizeUsd(e.target.value)}
+              disabled={!connected || busy !== null}
+              className="mb-3 w-full rounded-lg border border-gray-700 bg-[#0a0e14] px-3 py-2 text-sm text-gray-300 disabled:opacity-50"
+            />
+            <label className="mb-1 block text-xs text-gray-400">
+              Leverage — {leverage}x
+            </label>
+            <input
+              type="range"
+              min={1}
+              max={MAX_LEVERAGE}
+              value={leverage}
+              onChange={(e) => setLeverage(parseInt(e.target.value, 10))}
+              disabled={!connected || busy !== null}
+              className="mb-1 w-full disabled:opacity-50"
+            />
+            <div className="mb-3 text-xs leading-relaxed text-gray-400">
+              {estBase !== null ? (
+                <>
+                  ≈ {estBase.toFixed(4)} {market.replace('-PERP', '')} · margin{' '}
+                  ${requiredMargin.toFixed(2)}
+                  {summary?.hasAccount && (
+                    <> · free ${summary.freeCollateralUsd.toFixed(2)}</>
+                  )}
+                </>
+              ) : (
+                'Set a size to see the estimated fill and margin.'
+              )}
+            </div>
             <button
-              onClick={() => setSide('long')}
-              className={`rounded-lg py-2 text-sm font-semibold ${
-                side === 'long' ? 'bg-[#14f195] text-black' : 'bg-gray-800 text-gray-300'
+              onClick={() => handleTrade(side)}
+              disabled={tradeDisabled || sizeNum <= 0}
+              className={`w-full rounded-lg py-2.5 text-sm font-semibold disabled:opacity-60 ${
+                side === 'long' ? 'bg-[#14f195] text-black' : 'bg-[#ff6b81] text-black'
               }`}
             >
-              Long
+              {!connected
+                ? 'Connect wallet to trade'
+                : busy !== null
+                  ? busy
+                  : `Place Market ${side === 'long' ? 'Long' : 'Short'} — $${sizeNum || 0} at ${leverage}x`}
             </button>
-            <button
-              onClick={() => setSide('short')}
-              className={`rounded-lg py-2 text-sm font-semibold ${
-                side === 'short' ? 'bg-[#ff6b81] text-black' : 'bg-gray-800 text-gray-300'
-              }`}
-            >
-              Short
-            </button>
-          </div>
-          <label className="mb-1 block text-xs text-gray-400">Size (USD)</label>
-          <input
-            type="number"
-            placeholder="100"
-            disabled
-            className="mb-3 w-full rounded-lg border border-gray-700 bg-[#0a0e14] px-3 py-2 text-sm text-gray-300 disabled:opacity-50"
-          />
-          <label className="mb-1 block text-xs text-gray-400">Leverage</label>
-          <input type="range" min={1} max={20} defaultValue={5} disabled className="mb-1 w-full" />
-          <div className="mb-4 text-xs text-gray-400">5x — slider unlocks Dec 4</div>
-          <button
-            disabled
-            className="w-full rounded-lg bg-gray-700 py-2.5 text-sm font-semibold text-gray-400 disabled:opacity-60"
-          >
-            {connected ? 'Place Market Order — wiring Dec 4' : 'Connect wallet to trade'}
-          </button>
-          <p className="mt-3 text-xs leading-relaxed text-gray-500">
-            Devnet only. Faucet SOL + devnet USDC, deposit collateral, then trade.
-            Every order is a real devnet transaction — view it on Solscan devnet.
-          </p>
-        </section>
+            {tradeError && (
+              <div className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                {tradeError}
+              </div>
+            )}
+            {lastOrder && (
+              <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                {lastOrder.direction === 'long' ? 'Long' : 'Short'} {lastOrder.baseAmount.toFixed(4)}{' '}
+                {lastOrder.symbol.replace('-PERP', '')} @ ${lastOrder.markPrice.toFixed(2)} —{' '}
+                margin ${lastOrder.requiredMarginUsd.toFixed(2)} ({lastOrder.effectiveLeverage.toFixed(1)}x
+                effective).
+                <span className="mt-1 block">
+                  Tx:{' '}
+                  <a
+                    href={solscanTxUrl(lastOrder.signature)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline"
+                  >
+                    {shortSig(lastOrder.signature)} ↗ Solscan devnet
+                  </a>
+                </span>
+              </div>
+            )}
+            <p className="mt-3 text-xs leading-relaxed text-gray-500">
+              Market order at the live mark price. Drift is cross-margin: the
+              slider sets the margin this trade commits (size ÷ leverage);
+              your account&apos;s effective leverage may differ if it holds
+              other collateral or positions.
+            </p>
+          </section>
+        </div>
 
         {/* Positions */}
         <section className="rounded-xl border border-gray-800 bg-[#111827] p-4 lg:col-span-2">
