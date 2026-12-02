@@ -207,6 +207,30 @@ Drift, oracle Pyth, dan wallet Solana — bukan simulasi di server.
 | **7 Des** | Uji end-to-end penuh dengan wallet fresh; perbaiki bug; rekam video demo (maks 3 mnt) | Video demo + demo stabil |
 | **8 Des** | README final (setup, "How Solana is used", screenshot), paket submit; **submit hanya setelah OK Yoga** | Submission terkirim sebelum 9 Des 04:00 WIB |
 
+### Milestone 5 — SELESAI 3 Des 2026 (commit `feat: positions and pnl`)
+
+- `src/lib/drift.ts`: `fetchPositions` lengkap — mark price live per
+  posisi + harga likuidasi dari SDK (`User.liquidationPrice`,
+  Maintenance; rumus `oracle − freeCollateral×QUOTE_PRECISION /
+  freeCollateralDelta`, -1 → "—"); `closePosition` (SDK
+  `closePosition` = market order berlawanan reduce-only penuh) +
+  realized PnL (estimasi = unrealized PnL pra-close, eks. fee);
+  `SessionOrderRecord` — riwayat order SESI ini saja (on-chain history
+  butuh EventSubscriber/indexer, tidak praktis dari klien ini).
+- `src/lib/usePositions.ts` (baru): polling posisi 2 detik, cadence
+  sama dengan harga live. `src/App.tsx`: tabel Positions live (side,
+  size + notional, entry, mark, unrealized PnL hijau/merah, liq price,
+  tombol Close per posisi + tx Solscan + realized PnL), seksi Order
+  history sesi ini.
+- Verifikasi: `npm run build` HIJAU; `npm run smoke:drift` PASS (mark
+  $89,52); `npm run verify:instructions` PASS — instruksi close
+  (reduce-only, 408 B) + probe matematika liq ($79,2618 untuk long 1
+  SOL + $10 free collateral; -1 saat harga akan negatif).
+- **E2E on-chain MASIH terblokir pendanaan** (RPC airdrop 410;
+  alamat throwaway Hi2DMEAS3We6DtjxUhzav5vFJM9hRDuNENWD7295qjwL, saldo
+  0 SOL) — close + liq price posisi nyata belum teruji end-to-end;
+  butuh klaim manual 2 SOL di faucet.solana.com lalu `npm run trade:e2e`.
+
 Pengingat deadline sudah dipasang (cron 8 Des 19:00 WIB).
 
 ---

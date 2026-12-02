@@ -17,6 +17,7 @@ import {
   PositionDirection,
   getMarketOrderParams,
   calculateReservePrice,
+  calculateLiquidationPrice,
   PRICE_PRECISION,
   BASE_PRECISION,
   QUOTE_PRECISION,
@@ -112,8 +113,59 @@ const main = async () => {
   if (!orderIx.programId.equals(programId)) throw new Error('order ix program mismatch');
   serializeTx([orderIx], 'placePerpOrder (LONG)');
 
+  // 5. Close-position ix (Milestone Dec 5): the exact instruction the
+  //    UI's one-click Close builds — an opposite-direction MARKET order
+  //    for the full base amount, reduce-only. Built + serialized without
+  //    broadcast; no on-chain position is needed to construct it.
+  //    (The live path is DriftClient.closePosition, which wraps this
+  //    same placePerpOrder call after reading the on-chain position —
+  //    that read is what refuses cleanly when there is no position.
+  //    The isMakingNewAccount flag mirrors step [4]: without a funded
+  //    on-chain user account the builder needs it to derive the user
+  //    PDA instead of looking the account up — construction-only, the
+  //    resulting ix (opposite direction + reduceOnly) is identical.
+  console.log('[5] Close-position instruction (opposite reduce-only market order)');
+  const closeParams = getMarketOrderParams({
+    marketIndex: 0,
+    marketType: MarketType.PERP,
+    direction: PositionDirection.SHORT,
+    baseAssetAmount,
+    reduceOnly: true,
+  });
+  const closeIx = await driftClient.getPlacePerpOrderIx(closeParams, 0, {
+    isMakingNewAccount: true,
+    depositMarketIndex: QUOTE_SPOT_MARKET_INDEX,
+  });
+  if (!closeIx.programId.equals(programId)) throw new Error('close ix program mismatch');
+  if (closeParams.reduceOnly !== true) throw new Error('close order is not reduce-only');
+  serializeTx([closeIx], 'placePerpOrder (CLOSE SHORT, reduce-only)');
+
+  // 6. Liquidation-price math probe (Milestone Dec 5): the SDK's pure
+  //    function calculateLiquidationPrice(freeCollateral,
+  //    freeCollateralDelta, oraclePrice) — same formula
+  //    User.liquidationPrice uses internally (sdk/math/margin.ts):
+  //        liqPrice = oraclePrice − freeCollateral × QUOTE_PRECISION / freeCollateralDelta
+  //    Synthetic long 1 SOL, maintenance margin 2.5%:
+  //    delta = (1e6 − 25_000) × 1e9 / 1e9 = 975_000 quote units per $1.
+  //    With $10 free collateral and oracle $89.5182, liq ≈ $79.26
+  //    (i.e. ~$10.26 below oracle — the $10 of free collateral).
+  //    With $200 free collateral the price would go negative, so the
+  //    SDK must return -1 (the UI maps -1 to "—"). A live position's
+  //    liq price needs a funded account (see trade:e2e, blocked on SOL
+  //    funding), so this guards the math + the -1 branch here.
+  console.log('[6] Liquidation-price math probe (pure SDK function)');
+  const oraclePrice = new BN(Math.round(markPrice * PRICE_PRECISION.toNumber()));
+  const deltaLong1Sol = new BN(975_000);
+  const liq10 = calculateLiquidationPrice(new BN(10).mul(QUOTE_PRECISION), deltaLong1Sol, oraclePrice);
+  const liq10Usd = liq10.toNumber() / PRICE_PRECISION.toNumber();
+  console.log(`  $10 free collateral -> liq $${liq10Usd.toFixed(4)} (expected ~$79.26)`);
+  if (Math.abs(liq10Usd - 79.26) > 0.05) throw new Error(`unexpected liq price $${liq10Usd}`);
+  const liq200 = calculateLiquidationPrice(new BN(200).mul(QUOTE_PRECISION), deltaLong1Sol, oraclePrice);
+  console.log(`  $200 free collateral -> liq ${liq200.toString()} (expected -1)`);
+  if (!liq200.eq(new BN(-1))) throw new Error('expected -1 when liq price would go negative');
+
   await driftClient.unsubscribe();
-  console.log('\nINSTRUCTION CHECK PASSED — faucet mint, init-user, and market-order instructions all build + serialize (no broadcast, no funds)');
+  console.log('\nINSTRUCTION CHECK PASSED — faucet mint, init-user, market-order, close-position, and liquidation-price probe all build + serialize (no broadcast, no funds)');
   process.exit(0);
 };
 

@@ -40,11 +40,20 @@ import { MARKETS, RPC_URL } from './config';
 
 export interface PerpPosition {
   market: string;
+  marketIndex: number;
   direction: 'long' | 'short';
   baseAmount: number;
   entryPrice: number;
+  /** Live AMM reserve (mark) price, USD. */
+  markPrice: number;
   unrealizedPnl: number;
-  liquidationPrice: number;
+  /**
+   * Liquidation price, USD, from the SDK's own margin math
+   * (User.liquidationPrice, Maintenance category — see fetchPositions).
+   * Null when the SDK cannot compute one (returns -1), e.g. the
+   * position is so well collateralised that no price move liquidates it.
+   */
+  liquidationPrice: number | null;
 }
 
 export interface MarketQuote {
@@ -284,6 +293,9 @@ function quoteBNToUsd(amount: BN): number {
 export function friendlyTradeError(error: unknown): string {
   const msg = error instanceof Error ? error.message : String(error);
   const lower = msg.toLowerCase();
+  if (lower.includes('no position in market') || lower.includes('no position')) {
+    return 'That position is already closed (or was never opened). Refresh the positions table to see the current state.';
+  }
   if (lower.includes('attempt to debit an account but found no record of a prior credit') || lower.includes('insufficient funds for rent') || lower.includes('insufficient lamports') || lower.includes('insufficient funds')) {
     return 'Not enough SOL for gas/fees. Get free devnet SOL at faucet.solana.com, then retry.';
   }
@@ -581,10 +593,31 @@ export async function placeMarketOrder(args: {
 }
 
 // ---------------------------------------------------------------------------
-// Positions — read-only foundation for milestone Dec 5 (UI table + close
-// land there). Kept minimal here so the E2E test can verify a placed
-// order actually opened a position.
+// Positions — Milestone Dec 5 (live table + close in the UI).
 // ---------------------------------------------------------------------------
+//
+// Liquidation price — NOT guessed. It comes from the SDK itself:
+//   user.liquidationPrice(marketIndex)   // @drift-labs/sdk 2.156.0,
+//                                        // User.liquidationPrice, Maintenance
+//                                        // margin category by default.
+// Under the hood (sdk/math/margin.ts: calculateLiquidationPrice) the
+// formula is:
+//
+//     liqPrice = oraclePrice − freeCollateral × QUOTE_PRECISION / freeCollateralDelta
+//
+// where freeCollateral is the account's Maintenance free collateral
+// (total collateral − maintenance margin requirement, floored at 0) and
+// freeCollateralDelta is how much free collateral changes per $1 move in
+// the oracle price for this position (signed: positive for longs, so the
+// price at which free collateral hits zero sits BELOW the oracle price;
+// negative for shorts, so it sits ABOVE). The SDK returns BN(-1) when
+// the price is undefined (e.g. freeCollateralDelta is 0) — we surface
+// that as null and the UI shows "—". Because Drift is cross-margin, the
+// price accounts for the WHOLE account (all collateral + all positions),
+// not just this position in isolation.
+//
+// Mark price per position is the same AMM reserve price the quote panel
+// shows (calculateReservePrice), so PnL moves with the 2s poll.
 
 /** Read-only open positions for the connected wallet (empty when none). */
 export async function fetchPositions(
@@ -604,18 +637,133 @@ export async function fetchPositions(
       Math.abs(pos.quoteEntryAmount.toNumber()) /
         QUOTE_PRECISION.toNumber() /
         Math.abs(base);
+    const market = client.getPerpMarketAccount(marketIndex);
+    const mmOracle = client.getMMOracleDataForPerpMarket(marketIndex);
+    const markPrice = market
+      ? calculateReservePrice(market, mmOracle).toNumber() / PRICE_PRECISION.toNumber()
+      : entryPrice;
     const unrealizedPnl = quoteBNToUsd(
       user.getUnrealizedPNL(false, marketIndex),
     );
+    // SDK liquidation price (Maintenance); -1 / throw => not computable.
+    let liquidationPrice: number | null = null;
+    try {
+      const liq = user.liquidationPrice(marketIndex);
+      const liqNum = liq.toNumber() / PRICE_PRECISION.toNumber();
+      if (liq.gten(0) && Number.isFinite(liqNum) && liqNum > 0) {
+        liquidationPrice = liqNum;
+      }
+    } catch {
+      liquidationPrice = null;
+    }
     out.push({
       market: symbol,
+      marketIndex,
       direction: base > 0 ? 'long' : 'short',
       baseAmount: Math.abs(base),
       entryPrice,
+      markPrice,
       unrealizedPnl,
-      // TODO (Dec 5): real liquidation price from margin math.
-      liquidationPrice: 0,
+      liquidationPrice,
     });
   }
   return out;
+}
+
+export interface ClosedPosition {
+  signature: string;
+  symbol: string;
+  direction: 'long' | 'short';
+  /** Size closed, in base units (e.g. SOL). */
+  baseAmount: number;
+  /** Mark price at close, USD. */
+  markPrice: number;
+  /**
+   * Realized PnL of the close, USD. This is the position's unrealized
+   * PnL sampled immediately BEFORE the close transaction (same
+   * getUnrealizedPNL the table shows), so it excludes taker fees and
+   * any price move between sampling and fill — an estimate, labelled
+   * as such in the UI. Exact realized PnL lives in the on-chain
+   * OrderFill events, which need an event indexer (see order history
+   * note below).
+   */
+  realizedPnlUsd: number;
+}
+
+/**
+ * Close a position IN FULL with one click: an opposite-direction MARKET
+ * order for the entire base amount, reduce-only, via the SDK's own
+ * DriftClient.closePosition (placeAndTakePerpOrder, MARKET + reduceOnly).
+ * Returns the close transaction signature + the pre-close unrealized
+ * PnL as the realized-PnL estimate. Throws a friendly error when the
+ * position is already closed ("No position in market …" from the SDK).
+ */
+export async function closePosition(args: {
+  symbol: string;
+  adapterWallet?: IWallet | null;
+}): Promise<ClosedPosition> {
+  const { symbol } = args;
+  const marketIndex = marketIndexFor(symbol);
+  const client = await getDriftClient(args.adapterWallet);
+
+  const hasAccount = await client.addUser(0);
+  if (!hasAccount) {
+    throw new Error('No Drift user account yet — nothing to close.');
+  }
+  const user = client.getUser();
+  const pos = user.getPerpPosition(marketIndex);
+  if (!pos || pos.baseAssetAmount.isZero()) {
+    throw new Error(
+      `No position in market ${marketIndex} (${symbol}) — it is already closed.`,
+    );
+  }
+  const base = pos.baseAssetAmount.toNumber() / BASE_PRECISION.toNumber();
+  const direction: 'long' | 'short' = base > 0 ? 'long' : 'short';
+  const realizedPnlUsd = quoteBNToUsd(
+    user.getUnrealizedPNL(false, marketIndex),
+  );
+  const market = client.getPerpMarketAccount(marketIndex);
+  const mmOracle = client.getMMOracleDataForPerpMarket(marketIndex);
+  const markPrice = market
+    ? calculateReservePrice(market, mmOracle).toNumber() / PRICE_PRECISION.toNumber()
+    : 0;
+
+  const signature = await client.closePosition(marketIndex);
+  return {
+    signature,
+    symbol,
+    direction,
+    baseAmount: Math.abs(base),
+    markPrice,
+    realizedPnlUsd,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Order history — session-only (Milestone Dec 5).
+// ---------------------------------------------------------------------------
+//
+// Full on-chain history is NOT practical from this client: Drift emits
+// fills as OrderFillRecord program-log events, and reading them needs an
+// EventSubscriber log provider (websocket/polling log subscription over
+// the program's logs, plus fetchPreviousTx for backfill) — heavy, flaky
+// over the public devnet RPC from this VM, and it still cannot reliably
+// recover fills from before the session without an indexer. So the UI
+// records every order placed/closed THROUGH THIS SESSION in state (with
+// tx signature + Solscan link) and labels the table as session history.
+// A future milestone can add an indexer (e.g. Helius enhanced API) for
+// full history.
+
+export interface SessionOrderRecord {
+  id: string;
+  /** Local time the order was placed/closed. */
+  time: Date;
+  symbol: string;
+  direction: 'long' | 'short';
+  action: 'open' | 'close';
+  baseAmount: number;
+  price: number;
+  signature: string;
+  /** Realized PnL for closes (pre-close unrealized-PnL estimate); null for opens. */
+  realizedPnlUsd: number | null;
 }

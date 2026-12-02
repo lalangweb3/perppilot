@@ -4,10 +4,12 @@ import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import type { IWallet } from '@drift-labs/sdk';
 import { FAUCET_URL, MARKETS } from './lib/config';
 import { useMarketQuote } from './lib/useMarketQuote';
+import { usePositions } from './lib/usePositions';
 import {
   DEFAULT_FUND_AMOUNT_USD,
   DRIFT_APP_URL,
   MAX_LEVERAGE,
+  closePosition,
   depositCollateral,
   fetchAccountSummary,
   friendlyTradeError,
@@ -17,7 +19,12 @@ import {
   solscanTxUrl,
   withdrawCollateral,
 } from './lib/drift';
-import type { AccountSummary, PlacedOrder } from './lib/drift';
+import type {
+  AccountSummary,
+  ClosedPosition,
+  PlacedOrder,
+  SessionOrderRecord,
+} from './lib/drift';
 
 function formatPrice(price: number): string {
   return price >= 1000
@@ -35,8 +42,8 @@ function shortSig(sig: string): string {
   return `${sig.slice(0, 8)}…${sig.slice(-8)}`;
 }
 
-// Phase 2 UI — live prices (Dec 3) + trade execution (Dec 4).
-// Positions table + close action land Dec 5 (see PLAN.md).
+// Phase 2 UI — live prices (Dec 3) + trade execution (Dec 4) +
+// positions & PnL + close + session order history (Dec 5, see PLAN.md).
 export default function App() {
   const { connected, publicKey, wallet } = useWallet();
   const [market, setMarket] = useState<string>('SOL-PERP');
@@ -57,6 +64,25 @@ export default function App() {
   const [fundError, setFundError] = useState<string | null>(null);
   const [fundSigs, setFundSigs] = useState<string[]>([]);
   const [summary, setSummary] = useState<AccountSummary | null>(null);
+
+  // Positions (live, 2s poll — Dec 5) + session order history.
+  const {
+    positions,
+    loading: positionsLoading,
+    error: positionsError,
+    refresh: refreshPositions,
+  } = usePositions();
+  const [closingSymbol, setClosingSymbol] = useState<string | null>(null);
+  const [closeError, setCloseError] = useState<string | null>(null);
+  const [lastClose, setLastClose] = useState<ClosedPosition | null>(null);
+  const [orderHistory, setOrderHistory] = useState<SessionOrderRecord[]>([]);
+
+  const pushHistory = useCallback((rec: Omit<SessionOrderRecord, 'id'>) => {
+    setOrderHistory((prev) => [
+      { ...rec, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` },
+      ...prev,
+    ]);
+  }, []);
 
   // The adapter object identity is stable across renders; cast at this
   // boundary only (same pattern as useMarketQuote).
@@ -116,8 +142,42 @@ export default function App() {
       });
       setLastOrder(res);
       setSide(direction);
+      pushHistory({
+        time: new Date(),
+        symbol: market,
+        direction,
+        action: 'open',
+        baseAmount: res.baseAmount,
+        price: res.markPrice,
+        signature: res.signature,
+        realizedPnlUsd: null,
+      });
       void refreshSummary();
+      refreshPositions();
     }, setTradeError);
+  };
+
+  const handleClose = (symbol: string) => {
+    if (!connected || !driftWallet) return;
+    setCloseError(null);
+    setLastClose(null);
+    setClosingSymbol(symbol);
+    void runAction(`Closing ${symbol}…`, async () => {
+      const res = await closePosition({ symbol, adapterWallet: driftWallet });
+      setLastClose(res);
+      pushHistory({
+        time: new Date(),
+        symbol: res.symbol,
+        direction: res.direction,
+        action: 'close',
+        baseAmount: res.baseAmount,
+        price: res.markPrice,
+        signature: res.signature,
+        realizedPnlUsd: res.realizedPnlUsd,
+      });
+      void refreshSummary();
+      refreshPositions();
+    }, setCloseError).finally(() => setClosingSymbol(null));
   };
 
   const handleFund = () => {
@@ -503,9 +563,23 @@ export default function App() {
           </section>
         </div>
 
-        {/* Positions */}
+        {/* Positions — live (Dec 5): 2s poll, PnL + liq. price + close */}
         <section className="rounded-xl border border-gray-800 bg-[#111827] p-4 lg:col-span-2">
-          <h2 className="mb-3 text-lg font-semibold text-white">Positions</h2>
+          <div className="mb-3 flex items-baseline gap-3">
+            <h2 className="text-lg font-semibold text-white">Positions</h2>
+            <span className="text-xs text-gray-500">
+              {positionsLoading
+                ? 'Loading…'
+                : positions.length > 0
+                  ? `${positions.length} open · live (2s refresh)`
+                  : 'Live (2s refresh)'}
+            </span>
+          </div>
+          {positionsError && (
+            <div className="mb-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+              Couldn&apos;t load positions: {positionsError}
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
@@ -516,15 +590,186 @@ export default function App() {
                   <th className="py-2 pr-4 font-medium">Entry</th>
                   <th className="py-2 pr-4 font-medium">Mark</th>
                   <th className="py-2 pr-4 font-medium">Unrealized PnL</th>
-                  <th className="py-2 font-medium">Liq. Price</th>
+                  <th className="py-2 pr-4 font-medium">Liq. Price</th>
+                  <th className="py-2 font-medium" />
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td colSpan={7} className="py-6 text-center text-gray-500">
-                    No open positions — positions + close action land Dec 5
-                  </td>
+                {positions.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-6 text-center text-gray-500">
+                      {!connected
+                        ? 'Connect a wallet to see your positions.'
+                        : positionsLoading
+                          ? 'Loading positions…'
+                          : 'No open positions — place a market order above to open one.'}
+                    </td>
+                  </tr>
+                ) : (
+                  positions.map((pos) => {
+                    const notional = pos.baseAmount * pos.markPrice;
+                    const closing = closingSymbol === pos.market;
+                    return (
+                      <tr key={pos.market} className="border-t border-gray-800">
+                        <td className="py-2 pr-4 font-medium text-white">{pos.market}</td>
+                        <td
+                          className={`py-2 pr-4 font-semibold ${
+                            pos.direction === 'long' ? 'text-[#14f195]' : 'text-[#ff6b81]'
+                          }`}
+                        >
+                          {pos.direction === 'long' ? 'Long' : 'Short'}
+                        </td>
+                        <td className="py-2 pr-4">
+                          {pos.baseAmount.toFixed(4)} {pos.market.replace('-PERP', '')}
+                          <span className="block text-xs text-gray-500">
+                            ${notional.toFixed(2)}
+                          </span>
+                        </td>
+                        <td className="py-2 pr-4">{formatPrice(pos.entryPrice)}</td>
+                        <td className="py-2 pr-4">{formatPrice(pos.markPrice)}</td>
+                        <td
+                          className={`py-2 pr-4 font-semibold ${
+                            pos.unrealizedPnl >= 0 ? 'text-[#14f195]' : 'text-[#ff6b81]'
+                          }`}
+                        >
+                          {pos.unrealizedPnl >= 0 ? '+' : ''}
+                          ${pos.unrealizedPnl.toFixed(2)}
+                        </td>
+                        <td className="py-2 pr-4">
+                          {pos.liquidationPrice != null
+                            ? formatPrice(pos.liquidationPrice)
+                            : '—'}
+                        </td>
+                        <td className="py-2">
+                          <button
+                            onClick={() => handleClose(pos.market)}
+                            disabled={!connected || busy !== null || closing}
+                            className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs font-semibold text-gray-200 hover:bg-[#ff6b81] hover:text-black disabled:opacity-50"
+                          >
+                            {closing ? 'Closing…' : 'Close'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+          {closeError && (
+            <div className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+              {closeError}
+            </div>
+          )}
+          {lastClose && (
+            <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+              Closed {lastClose.direction === 'long' ? 'Long' : 'Short'}{' '}
+              {lastClose.baseAmount.toFixed(4)} {lastClose.symbol.replace('-PERP', '')} @{' '}
+              ${lastClose.markPrice.toFixed(2)} — realized PnL{' '}
+              <span className={lastClose.realizedPnlUsd >= 0 ? 'text-[#14f195]' : 'text-[#ff6b81]'}>
+                {lastClose.realizedPnlUsd >= 0 ? '+' : ''}
+                ${lastClose.realizedPnlUsd.toFixed(2)}
+              </span>{' '}
+              (estimate, excl. fees).
+              <span className="mt-1 block">
+                Tx:{' '}
+                <a
+                  href={solscanTxUrl(lastClose.signature)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline"
+                >
+                  {shortSig(lastClose.signature)} ↗ Solscan devnet
+                </a>
+              </span>
+            </div>
+          )}
+          <p className="mt-3 text-xs leading-relaxed text-gray-500">
+            Liquidation price is computed by the Drift SDK from your whole
+            account (cross-margin, maintenance margin) — &ldquo;—&rdquo; means
+            the SDK cannot compute one for this position. Unrealized PnL
+            updates every 2 seconds with the live mark price.
+          </p>
+        </section>
+
+        {/* Order history — this session only (Dec 5) */}
+        <section className="rounded-xl border border-gray-800 bg-[#111827] p-4 lg:col-span-2">
+          <h2 className="mb-1 text-lg font-semibold text-white">Order history</h2>
+          <p className="mb-3 text-xs leading-relaxed text-gray-500">
+            Orders placed or closed in this session. Drift has no lightweight
+            on-chain history API — full history (fills from before this
+            session) needs an event indexer, so earlier fills are not shown
+            here.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="text-xs text-gray-500">
+                  <th className="py-2 pr-4 font-medium">Time</th>
+                  <th className="py-2 pr-4 font-medium">Market</th>
+                  <th className="py-2 pr-4 font-medium">Action</th>
+                  <th className="py-2 pr-4 font-medium">Size</th>
+                  <th className="py-2 pr-4 font-medium">Price</th>
+                  <th className="py-2 pr-4 font-medium">Realized PnL</th>
+                  <th className="py-2 font-medium">Tx</th>
                 </tr>
+              </thead>
+              <tbody>
+                {orderHistory.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-6 text-center text-gray-500">
+                      No orders yet this session.
+                    </td>
+                  </tr>
+                ) : (
+                  orderHistory.map((rec) => (
+                    <tr key={rec.id} className="border-t border-gray-800">
+                      <td className="py-2 pr-4 text-gray-400">
+                        {rec.time.toLocaleTimeString('en-GB')}
+                      </td>
+                      <td className="py-2 pr-4 font-medium text-white">{rec.symbol}</td>
+                      <td
+                        className={`py-2 pr-4 font-semibold ${
+                          rec.action === 'close'
+                            ? 'text-gray-300'
+                            : rec.direction === 'long'
+                              ? 'text-[#14f195]'
+                              : 'text-[#ff6b81]'
+                        }`}
+                      >
+                        {rec.action === 'close' ? 'Close ' : 'Open '}
+                        {rec.direction === 'long' ? 'Long' : 'Short'}
+                      </td>
+                      <td className="py-2 pr-4">
+                        {rec.baseAmount.toFixed(4)} {rec.symbol.replace('-PERP', '')}
+                      </td>
+                      <td className="py-2 pr-4">{formatPrice(rec.price)}</td>
+                      <td
+                        className={`py-2 pr-4 font-semibold ${
+                          rec.realizedPnlUsd == null
+                            ? 'text-gray-500'
+                            : rec.realizedPnlUsd >= 0
+                              ? 'text-[#14f195]'
+                              : 'text-[#ff6b81]'
+                        }`}
+                      >
+                        {rec.realizedPnlUsd == null
+                          ? '—'
+                          : `${rec.realizedPnlUsd >= 0 ? '+' : ''}$${rec.realizedPnlUsd.toFixed(2)}`}
+                      </td>
+                      <td className="py-2">
+                        <a
+                          href={solscanTxUrl(rec.signature)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[#14f195] underline"
+                        >
+                          {shortSig(rec.signature)} ↗
+                        </a>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
