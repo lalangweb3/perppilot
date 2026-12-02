@@ -1,0 +1,82 @@
+# PerpPilot — Solana Perps Terminal (Devnet)
+
+A clean, fast perpetuals trading terminal on Solana, powered by Drift Protocol.
+Built for the **Solana Perps + Prediction Markets Hackathon** (Dec 2026).
+
+> **Devnet only.** No real funds, no mainnet, no real money — ever.
+> Every trade in the demo is a real transaction on Solana devnet.
+
+## The problem
+
+Perp DEXs are powerful but intimidating: cluttered terminals, jargon-heavy
+flows, and a long path from "I have a wallet" to "I placed my first trade".
+New traders bounce before their first position.
+
+## What PerpPilot does
+
+One screen, three steps: **connect → fund (free devnet faucet) → trade.**
+Live prices, one-click long/short with a leverage slider, and a positions
+table with unrealized PnL and liquidation price — all as real on-chain
+transactions through Drift on devnet.
+
+## Features
+
+1. **Wallet connect + devnet onboarding** — Phantom / Solflare, faucet SOL +
+   devnet USDC, deposit collateral into Drift (all free, all devnet).
+2. **Trade SOL-PERP (BTC/ETH-PERP stretch)** — market long/short, leverage
+   slider, live mark price, tx signature + Solscan devnet link per order.
+3. **Positions & PnL** — open positions, unrealized PnL, liquidation price,
+   one-click close.
+4. *(Stretch)* Order history, limit orders, multi-market.
+
+## How Solana is used
+
+- **Drift Protocol v2 (devnet)** is the trading venue: deposits, perp
+  orders, positions and PnL all settle on-chain via the Drift program and
+  the official `@drift-labs/sdk`.
+- **Pyth oracles** (via Drift) price every market; the terminal reads mark
+  prices and funding rates on-chain.
+- **Solana wallets** (Phantom, Solflare) sign every transaction — the app
+  never touches private keys.
+- **Why Solana:** sub-second finality and negligible fees make a real-time
+  trading terminal possible; the same UX would be unusable on a slow,
+  expensive chain.
+
+## Stack
+
+- Vite + React 19 + TypeScript + Tailwind v4
+- `@solana/web3.js`, `@solana/wallet-adapter-*` (Phantom, Solflare)
+- `@drift-labs/sdk` (pin `2.156.0` — **stable**; the `latest` beta line
+  `2.163.x` points at a different devnet program ID and fails to decode
+  devnet markets — verified by smoke test, see PLAN.md §5)
+- Devnet RPC: `https://api.devnet.solana.com` (override with `VITE_RPC_URL`)
+
+## Setup
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # production build
+```
+
+Copy `.env.example` to `.env` to override the RPC endpoint. No secrets are
+needed — devnet only.
+
+## Demo flow (60 seconds)
+
+1. Open the live demo → **Connect** Phantom/Solflare (switch wallet to devnet).
+2. **Get devnet SOL + USDC** (faucet buttons) → **Deposit** into Drift.
+3. Pick SOL-PERP, set size + leverage → **Long** → sign → position appears
+   with entry price, live PnL and a Solscan devnet link.
+4. Watch PnL move → **Close** → realized PnL + tx link.
+
+## Status
+
+Phase 1 scaffold (Dec 2): structure + UI skeleton + README. Trading logic
+lands Dec 3–5 per `PLAN.md`. Full build plan, track decision and risks:
+see **[PLAN.md](PLAN.md)**.
+
+## License
+
+MIT. Open-source components are used as-is and credited here: Drift Protocol
+SDK (`@drift-labs/sdk`), Solana wallet adapter, Pyth price feeds.

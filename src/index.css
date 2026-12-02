@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  --color-panel: #111827;
+  --color-panel-2: #0f172a;
+  --color-accent: #14f195;
+  --color-long: #14f195;
+  --color-short: #ff6b81;
+}
+
+html,
+body {
+  background: #0a0e14;
+  color: #e5e7eb;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* Slim scrollbars for the terminal panels */
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #1f2937;
+  border-radius: 4px;
+}
