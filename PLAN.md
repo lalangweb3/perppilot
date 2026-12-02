@@ -281,3 +281,8 @@ Risiko ini SUDAH tertutup di fase 1; risiko sisa di bawah ini masih berlaku.
 - Kode yang ditulis selama hackathon (2–8 Des) adalah yang di-submit;
   komponen open-source (Drift SDK, wallet adapter, Pyth) dinyatakan di
   README.
+
+## 7. Status build (2 Des malam — koordinator)
+- M3 harga live (64409da), M4 eksekusi trade (e9041ae), M5 posisi & PnL + close (47a26c2), M6 polish UI + code-split (62460d1) + config Vercel (8e10d80) — SEMUA selesai 2 Des malam, build hijau.
+- Repo publik: https://github.com/lalangweb3/perppilot (dibuat + push 2 Des 20:2x WIB). Deploy Vercel BELUM live — butuh import repo di dashboard Vercel (akun sakisan445) karena CLI tidak terautentikasi di VM.
+- E2E on-chain MASIH terblokir pendanaan: throwaway `Hi2DMEAS3We6DtjxUhzav5vFJM9hRDuNENWD7295qjwL` = 0 SOL; klaim 2 SOL devnet di faucet.solana.com lalu re-run `npm run trade:e2e`. Harus selesai sebelum demo 7 Des.
