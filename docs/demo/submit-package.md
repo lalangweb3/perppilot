@@ -7,7 +7,7 @@ Jangan submit ke platform sebelum Yoga menyetujui.
 
 | Item | Link |
 | --- | --- |
-| Live demo (publik, tanpa login) | https://perppilot.vercel.app |
+| Live demo (publik, tanpa login) | https://perppilot-one.vercel.app |
 | GitHub repo | https://github.com/lalangweb3/perppilot |
 | Video demo (≤3 menit) | `docs/demo/perppilot-demo.mp4` (di repo) — **masih perlu diunggah ke YouTube (unlisted) untuk link submit; lihat "Video" di bawah** |
 | Hackathon | https://hackathons.solana.com/hackathons/perps-and-prediction-markets |
@@ -64,6 +64,7 @@ Semua `finalized`. Reproduce: `node scripts/trade-e2e-beta-devnet.mjs`.
 
 - [ ] Video sudah diunggah ke YouTube (unlisted) dan link dimasukkan.
 - [ ] Username tim `perppilot` sudah di-set di pendaftaran.
-- [ ] Live demo https://perppilot.vercel.app terbuka tanpa login.
+- [ ] Live demo https://perppilot-one.vercel.app terbuka tanpa login
+  (JANGAN pakai perppilot.vercel.app — itu build lama yang berbeda).
 - [ ] Repo sudah push commit terbaru (branch master) + deploy Vercel terbaru live.
 - [ ] OK Yoga untuk submit.

@@ -3,7 +3,7 @@
 A clean, fast perpetuals trading terminal on Solana, powered by Drift Protocol.
 Built for the **Solana Perps + Prediction Markets Hackathon** (Dec 2026).
 
-- **Live demo:** https://perppilot.vercel.app
+- **Live demo:** https://perppilot-one.vercel.app
 - **Repository:** https://github.com/lalangweb3/perppilot
 - **Track:** Main Track (Perps)
 
@@ -155,7 +155,9 @@ node scripts/trade-e2e-beta-devnet.mjs   # full on-chain E2E on the beta
 
 ## Deploy (Vercel)
 
-Production: https://perppilot.vercel.app (public, no login wall).
+Production: https://perppilot-one.vercel.app (public, no login wall; serves
+the latest master commit — verified: the served bundle hash matches the
+local build).
 `vercel.json` pins the Vite settings (`npm run build` → `dist`).
 
 ```bash
@@ -168,9 +170,11 @@ devnet URL. Without it the app falls back to the public
 `https://api.devnet.solana.com`. No secrets are needed: the app is
 devnet-only and never holds keys.
 
-> Note: the deployment-specific Vercel URL
+> Note: the domain `perppilot.vercel.app` serves an older, different build
+> (title "PerpPilot - AI Trading Intelligence", CDN Tailwind) and is NOT
+> the current app — do not use it for the demo link. The deployment URL
 > (`perppilot-<hash>.vercel.app`) is behind Vercel Authentication (SSO
-> login wall). Use the production domain `https://perppilot.vercel.app`
+> login wall). Use the production domain `https://perppilot-one.vercel.app`
 > for the public demo link.
 
 ## Status

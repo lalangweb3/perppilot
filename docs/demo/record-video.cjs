@@ -84,12 +84,12 @@ const main = async () => {
   await page.setContent(`<html><body style="margin:0;background:#0a0e14;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;text-align:center;">
     <div style="font-size:44px;font-weight:800;">PerpPilot</div>
     <div style="font-size:20px;color:#9fb3c8;margin-top:10px;">Solana perps terminal · Drift devnet</div>
-    <div style="font-size:18px;margin-top:28px;">Live demo: <b>perppilot.vercel.app</b></div>
+    <div style="font-size:18px;margin-top:28px;">Live demo: <b>perppilot-one.vercel.app</b></div>
     <div style="font-size:18px;margin-top:8px;">Repo: <b>github.com/lalangweb3/perppilot</b></div>
     <div style="font-size:15px;color:#8b949e;margin-top:28px;">Devnet only — no real funds. Built for the Solana Perps + Prediction Markets Hackathon.</div>
   </body></html>`);
   await injectCaptionCSS(page);
-  await setCaption(page, 'Try it: perppilot.vercel.app');
+  await setCaption(page, 'Try it: perppilot-one.vercel.app');
   await sleep(12000);
 
   await context.close();
