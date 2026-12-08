@@ -5,8 +5,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useWallet } from '@solana/wallet-adapter-react';
 import type { IWallet } from '@drift-labs/sdk';
-import { fetchPositions } from './drift';
-import type { PerpPosition } from './drift';
+import { fetchPositions } from './drift-beta';
+import type { PerpPosition } from './drift-beta';
 
 export interface PositionsState {
   positions: PerpPosition[];

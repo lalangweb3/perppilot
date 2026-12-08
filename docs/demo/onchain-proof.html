@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PerpPilot — on-chain proof</title>
+<style>
+  html,body{margin:0;padding:0;background:#0a0e14;color:#d6deeb;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;}
+  .wrap{max-width:1060px;margin:0 auto;padding:36px 32px;}
+  h1{color:#fff;font-size:26px;margin:0 0 6px;}
+  p.sub{color:#8b949e;font-size:15px;margin:0 0 22px;}
+  table{width:100%;border-collapse:collapse;font-size:14px;}
+  th{text-align:left;color:#8b949e;font-weight:600;padding:10px 12px;border-bottom:1px solid #21262d;}
+  td{padding:12px;border-bottom:1px solid #21262d;vertical-align:top;}
+  td:first-child{color:#fff;font-weight:600;white-space:nowrap;}
+  .sig{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#79c0ff;word-break:break-all;}
+  .ok{color:#14f195;font-weight:700;}
+  .note{margin-top:22px;font-size:13.5px;line-height:1.6;color:#8b949e;}
+  .note b{color:#d6deeb;}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Verified on-chain — Drift devnet (beta program)</h1>
+<p class="sub">Throwaway wallet Hi2DMEAS3We6DtjxUhzav5vFJM9hRDuNENWD7295qjwL · 8 Dec 2026 · program vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P</p>
+<table>
+<tr><th>Step</th><th>Transaction (devnet)</th><th>Result</th></tr>
+<tr><td>Faucet mint 50 dUSDT</td><td class="sig">3bvH6cMnuEofibeS4sAZZtZYuqAq83hDNoDgAoM2jjxVYqVrjZrLLR2yep7B8AzfjWVtg9edznQPSwcvmtBw7Ms</td><td class="ok">finalized</td></tr>
+<tr><td>Deposit 10 dUSDT</td><td class="sig">4wJvguF3kuWzoXHMsiqrPcm3m1oGBybjpU24jeurZ2cUMbhGtNvXRb4ffV7jBqXDno6nggad8chHiaUXHT3WwJtM</td><td class="ok">finalized</td></tr>
+<tr><td>Market LONG 0.1 SOL</td><td class="sig">2JaojqiqZYQYsaqQ3obBAaTQR6brtiBa6krPuv3bPPMgjutchAAwrEW8QY9YjPBrP9CKT1ocxe84khwY2vfbc38G</td><td class="ok">finalized</td></tr>
+<tr><td>Market SHORT 0.1 SOL (close)</td><td class="sig">4kiNGeUDNXN35Gj9Gq3KWbQA4o9hcFYRFHFP2o2CAgUyhYA6YynajZZq5Ey8K8sKW2RVY9rUxVvz5Au9BfzUVSUq</td><td class="ok">finalized</td></tr>
+</table>
+<p class="note"><b>Known devnet limitation (Drift infrastructure, not a PerpPilot bug):</b> the beta program's PythLazer oracle is stale on devnet (~100k slots behind chain), so the AMM refuses all fills. Orders open and transactions confirm, but positions do not fill until Drift refreshes the devnet oracle feed. The same staleness hits the other active trader on the beta program.</p>
+</div>
+</body>
+</html>

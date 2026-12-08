@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PerpPilot — E2E terminal log</title>
+<style>
+  html,body{margin:0;padding:0;background:#0a0e14;color:#d6deeb;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  .term{max-width:1100px;margin:0 auto;padding:28px 32px;font-size:15px;line-height:1.65;white-space:pre-wrap;word-break:break-all;}
+  .h{color:#7ee787;font-weight:700;}
+  .dim{color:#8b949e;}
+  .ok{color:#14f195;}
+  .sig{color:#79c0ff;}
+  .title{color:#fff;font-size:20px;font-weight:700;margin-bottom:14px;}
+</style>
+</head>
+<body>
+<div class="term"><div class="title">PerpPilot — end-to-end on Drift devnet (beta program)</div><span class="dim">$ node scripts/trade-e2e-beta-devnet.mjs</span>
+wallet: Hi2DMEAS3We6DtjxUhzav5vFJM9hRDuNENWD7295qjwL
+SOL balance: 4.986381125
+userStats: 4ZSpUypXqUBrxAydbSjxLXFbkGfrnUPErnh8sno19oSn
+user (sub 0): FwQeYtSecHPgcwEpj8w9tXC4MGeZu6Z5KvmyPwypykBq
+dUSDT ATA: 9wyuUM6MA8B6d9RHgqVxPiyxYUWMiEezMRyCpeVJSpnJ
+userStats exists: true | user exists: true
+dUSDT ATA exists: false balance: 0
+  <span class="h">[faucet mint 50 dUSDT]</span> simulation OK
+  <span class="h">[faucet mint 50 dUSDT]</span> sent: <span class="sig">3bvH6cMnuEofibeS4sAZZtZYuqAq83hDNoDgAoM2jjxVYqVrjZrLLR2yep7B8AzfjWVtg9edznQPSwcvmtBw7Ms</span>
+  <span class="h">[faucet mint 50 dUSDT]</span> <span class="ok">CONFIRMED (finalized)</span>
+  <span class="h">[deposit 10 dUSDT]</span> simulation OK
+  <span class="h">[deposit 10 dUSDT]</span> sent: <span class="sig">4wJvguF3kuWzoXHMsiqrPcm3m1oGBybjpU24jeurZ2cUMbhGtNvXRb4ffV7jBqXDno6nggad8chHiaUXHT3WwJtM</span>
+  <span class="h">[deposit 10 dUSDT]</span> <span class="ok">CONFIRMED (finalized)</span>
+  <span class="h">[LONG 0.1 SOL market]</span> simulation OK
+  <span class="h">[LONG 0.1 SOL market]</span> sent: <span class="sig">2JaojqiqZYQYsaqQ3obBAaTQR6brtiBa6krPuv3bPPMgjutchAAwrEW8QY9YjPBrP9CKT1ocxe84khwY2vfbc38G</span>
+  <span class="h">[LONG 0.1 SOL market]</span> <span class="ok">CONFIRMED (finalized)</span>
+user account after LONG: exists: true len: 4496
+  <span class="h">[CLOSE (SHORT 0.1 SOL reduceOnly)]</span> simulation OK
+  <span class="h">[CLOSE (SHORT 0.1 SOL reduceOnly)]</span> sent: <span class="sig">4kiNGeUDNXN35Gj9Gq3KWbQA4o9hcFYRFHFP2o2CAgUyhYA6YynajZZq5Ey8K8sKW2RVY9rUxVvz5Au9BfzUVSUq</span>
+  <span class="h">[CLOSE (SHORT 0.1 SOL reduceOnly)]</span> <span class="ok">CONFIRMED (finalized)</span>
+user account after CLOSE: exists: true len: 4496
+<span class="ok">E2E BETA DONE</span> — faucet → deposit → long → close, all finalized on Drift devnet.</div>
+</body>
+</html>

@@ -3,9 +3,8 @@
 // DriftClient (see lib/drift.ts). No websocket involved.
 import { useCallback, useEffect, useState } from 'react';
 import { useWallet } from '@solana/wallet-adapter-react';
-import type { IWallet } from '@drift-labs/sdk';
-import { fetchMarketQuote, getDriftClient } from './drift';
-import type { MarketQuote } from './drift';
+import { fetchMarketQuote } from './drift-beta';
+import type { MarketQuote } from './drift-beta';
 
 export interface MarketQuoteState {
   quote: MarketQuote | null;
@@ -37,9 +36,8 @@ export function useMarketQuote(symbol: string, pollMs = 2000): MarketQuoteState 
 
     const load = async () => {
       try {
-        // Hand the connected wallet to the client when available; the
-        // client falls back to a throwaway keypair for read-only quotes.
-        await getDriftClient((adapter as unknown as IWallet | null) ?? null);
+        // Beta quote is a direct RPC read (oracle account) — no client
+        // setup needed.
         const q = await fetchMarketQuote(symbol);
         if (cancelled) return;
         setQuote(q);

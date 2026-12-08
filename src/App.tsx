@@ -20,13 +20,13 @@ import {
   placeMarketOrder,
   solscanTxUrl,
   withdrawCollateral,
-} from './lib/drift';
+} from './lib/drift-beta';
 import type {
   AccountSummary,
   ClosedPosition,
   PlacedOrder,
   SessionOrderRecord,
-} from './lib/drift';
+} from './lib/drift-beta';
 import '@solana/wallet-adapter-react-ui/styles.css';
 
 // Devnet-only wallets. Phantom + Solflare cover the two wallets judges

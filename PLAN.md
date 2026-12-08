@@ -286,3 +286,27 @@ Risiko ini SUDAH tertutup di fase 1; risiko sisa di bawah ini masih berlaku.
 - M3 harga live (64409da), M4 eksekusi trade (e9041ae), M5 posisi & PnL + close (47a26c2), M6 polish UI + code-split (62460d1) + config Vercel (8e10d80) — SEMUA selesai 2 Des malam, build hijau.
 - Repo publik: https://github.com/lalangweb3/perppilot (dibuat + push 2 Des 20:2x WIB). Deploy Vercel BELUM live — butuh import repo di dashboard Vercel (akun sakisan445) karena CLI tidak terautentikasi di VM.
 - E2E on-chain MASIH terblokir pendanaan: throwaway `Hi2DMEAS3We6DtjxUhzav5vFJM9hRDuNENWD7295qjwL` = 0 SOL; klaim 2 SOL devnet di faucet.solana.com lalu re-run `npm run trade:e2e`. Harus selesai sebelum demo 7 Des.
+
+## 8. Status 8 Des malam — port ke program beta Drift (koordinator)
+- **Program legacy `dRiftyHA39…` MATI untuk trading**: deposit gagal
+  `SpotMarketNotFound` (6087); nol deposit/trade sukses sejak 3 Des.
+  Program live di devnet adalah **beta** `vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P`
+  (deposit/withdraw/order sukses 8 Des, diverifikasi dari tx on-chain).
+- **SDK terbaru pun tidak bisa decode beta**: `2.163.0-beta.13` gagal
+  decode `PerpMarket` (struct berubah: `name` di offset 424 vs ~1000 di
+  IDL; PDA `state`/`driftSigner` beda seed dari SDK). Jadi instruksi
+  dibangun manual dari IDL beta + template tx sukses
+  (`src/lib/drift-beta.ts`, `scripts/trade-e2e-beta-devnet.mjs`).
+- **E2E beta TERVERIFIKASI 8 Des malam** (throwaway `Hi2DMEAS…`, semua
+  `finalized`): faucet 50 dUSDT (`3bvH6cMn…`), deposit 10 dUSDT
+  (`4wJvguF3…`), LONG 0.1 SOL (`2Jaojqiq…`), CLOSE short 0.1 SOL
+  (`4kiNGeUD…`). UI dialihkan ke `drift-beta.ts`; build hijau.
+- **Blokir fill**: oracle PythLazer beta STALE (~100k slot) → AMM tolak
+  semua fill (`oracle not valid for low risk fills`). Order terbuka
+  (auction jalan) tapi posisi tidak terisi — masalah infra devnet Drift,
+  bukan bug PerpPilot. Withdraw ikut terdampak saat oracle stale.
+- **Live demo publik**: https://perppilot.vercel.app (domain produksi,
+  tanpa login wall; URL deployment `perppilot-<hash>.vercel.app`
+  terproteksi Vercel Authentication — jangan pakai untuk submit).
+- Kolateral beta = **dUSDT** (bukan USDC); hanya **SOL-PERP** (market 0)
+  yang terverifikasi. BTC/ETH-PERP belum di-wire.

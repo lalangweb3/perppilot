@@ -80,14 +80,23 @@ async function confirmHttp(connection, sig, timeoutMs = 60_000) {
   }
 }
 
-/** Race an SDK call against a timeout; returns { ok, value, timedOut }. */
+/** Race an SDK call against a timeout; returns { ok, value, timedOut }.
+ *  An inner rejection (e.g. the SDK's websocket confirmation failing on
+ *  this VM's egress proxy) is treated like a timeout so callers fall back
+ *  to verifying on-chain state instead of crashing. */
 async function withTimeout(promise, ms, label) {
   let timer;
   const timeout = new Promise((resolve) => {
     timer = setTimeout(() => resolve({ timedOut: true }), ms);
   });
   const result = await Promise.race([
-    promise.then((value) => ({ ok: true, value })),
+    promise.then(
+      (value) => ({ ok: true, value }),
+      (error) => {
+        console.log(`  [${label}] inner call failed (${String(error?.message ?? error).slice(0, 160)}) — verifying on-chain state instead`);
+        return { ok: false, error };
+      },
+    ),
     timeout,
   ]);
   clearTimeout(timer);

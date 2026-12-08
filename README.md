@@ -3,10 +3,14 @@
 A clean, fast perpetuals trading terminal on Solana, powered by Drift Protocol.
 Built for the **Solana Perps + Prediction Markets Hackathon** (Dec 2026).
 
-Repository: https://github.com/lalangweb3/perppilot
+- **Live demo:** https://perppilot.vercel.app
+- **Repository:** https://github.com/lalangweb3/perppilot
+- **Track:** Main Track (Perps)
 
 > **Devnet only.** No real funds, no mainnet, no real money — ever.
 > Every trade in the demo is a real transaction on Solana devnet.
+
+![PerpPilot — SOL-PERP, live mark price $59.7761 on Drift devnet](docs/demo/screenshot.jpg)
 
 ## The problem
 
@@ -18,39 +22,54 @@ New traders bounce before their first position.
 
 One screen, three steps: **connect → fund (free devnet faucet) → trade.**
 Live prices, one-click long/short with a leverage slider, and a positions
-table with unrealized PnL and liquidation price — all as real on-chain
-transactions through Drift on devnet.
+table with unrealized PnL — all as real on-chain transactions through Drift
+on devnet.
 
 ## Features
 
 1. **Wallet connect + devnet onboarding** — Phantom / Solflare, faucet SOL +
-   devnet USDC, deposit collateral into Drift (all free, all devnet).
-2. **Trade SOL-PERP (BTC/ETH-PERP stretch)** — market long/short, leverage
-   slider, live mark price, tx signature + Solscan devnet link per order.
-3. **Positions & PnL** — open positions, unrealized PnL, liquidation price,
-   one-click close.
+   devnet dUSDT, deposit collateral into Drift (all free, all devnet).
+2. **Trade SOL-PERP** — market long/short, leverage slider, live mark price,
+   tx signature + Solscan devnet link per order.
+3. **Positions & PnL** — open positions, unrealized PnL, one-click close.
 4. *(Stretch)* Order history, limit orders, multi-market.
 
 ## How Solana is used
 
-- **Drift Protocol v2 (devnet)** is the trading venue: deposits, perp
-  orders, positions and PnL all settle on-chain via the Drift program and
-  the official `@drift-labs/sdk`.
-- **Pyth oracles** (via Drift) price every market; the terminal reads mark
-  prices and funding rates on-chain.
+- **Drift Protocol (devnet, beta program)** is the trading venue: deposits,
+  perp orders, positions and PnL all settle on-chain via the Drift program.
+  The app builds Drift instructions by hand (`src/lib/drift-beta.ts`) —
+  see "Why manual instructions" below.
+- **PythLazer oracles** (via Drift) price the market; the terminal reads the
+  SOL-PERP oracle price on-chain for the mark price and order sizing.
 - **Solana wallets** (Phantom, Solflare) sign every transaction — the app
   never touches private keys.
 - **Why Solana:** sub-second finality and negligible fees make a real-time
   trading terminal possible; the same UX would be unusable on a slow,
   expensive chain.
 
+### Why manual instructions (not the Drift SDK)
+
+The live Drift devnet deployment is the **beta program**
+`vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P`, which is **newer than any
+published SDK**: the newest SDK (`2.163.0-beta.13`) cannot decode its
+`PerpMarket` accounts, and the stable SDK (`2.156.0`) targets the legacy
+program `dRiftyHA39…` whose deposits fail on-chain with
+`SpotMarketNotFound` (error 6087 — verified: the legacy program has had
+zero successful deposits since 3 Dec 2026). So PerpPilot constructs Drift
+instructions manually from the beta program's IDL, with every account
+address and instruction layout verified against successful on-chain
+transactions (see `scripts/trade-e2e-beta-devnet.mjs`). The collateral is
+**dUSDT** (the beta program's quote asset), minted free from Drift's
+token-faucet program.
+
 ## Stack
 
 - Vite + React 19 + TypeScript + Tailwind v4
 - `@solana/web3.js`, `@solana/wallet-adapter-*` (Phantom, Solflare)
-- `@drift-labs/sdk` (pin `2.156.0` — **stable**; the `latest` beta line
-  `2.163.x` points at a different devnet program ID and fails to decode
-  devnet markets — verified by smoke test, see PLAN.md §5)
+- Drift beta program `vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P`
+  (manual instructions in `src/lib/drift-beta.ts`; the old SDK-based
+  client is kept in `src/lib/drift.ts` for reference)
 - Devnet RPC: `https://api.devnet.solana.com` (override with `VITE_RPC_URL`)
 
 ## Setup
@@ -67,22 +86,45 @@ needed — devnet only.
 ## Demo flow (60 seconds)
 
 1. Open the live demo → **Connect** Phantom/Solflare (switch wallet to devnet).
-2. **Get devnet SOL + USDC** (faucet buttons) → **Deposit** into Drift.
-3. Pick SOL-PERP, set size + leverage → **Long** → sign → position appears
-   with entry price, live PnL and a Solscan devnet link.
-4. Watch PnL move → **Close** → realized PnL + tx link.
+2. **Get devnet SOL** (faucet.solana.com) → **Fund $100** (faucet dUSDT +
+   create Drift account + deposit) — all free, all on-chain.
+3. Pick SOL-PERP, set size + leverage → **Long** → sign → the order is
+   placed on-chain (tx signature + Solscan devnet link).
+4. Watch the positions table → **Close** → tx link.
 
-## Devnet USDC faucet (collateral)
+## Verified on-chain (devnet, 8 Dec 2026)
 
-Drift trades against devnet USDC (mint
-`8zGuJQqwhZafTah7Uc7Z4tXRnguqkn5KLFAP8oV6PHe2`, spot market 0). The app
+Full end-to-end run with a throwaway wallet
+(`Hi2DMEAS3We6DtjxUhzav5vFJM9hRDuNENWD7295qjwL`) — every step confirmed
+(`finalized`) on the beta program. Reproduce it with
+`node scripts/trade-e2e-beta-devnet.mjs`:
+
+| Step | Transaction (devnet) | Result |
+| --- | --- | --- |
+| Faucet mint 50 dUSDT | `3bvH6cMnuEofibeS4sAZZtZYuqAq83hDNoDgAoM2jjxVYqVrjZrLLR2yep7B8AzfjWVtg9edznQPSwcvmtBw7Ms` | confirmed |
+| Deposit 10 dUSDT | `4wJvguF3kuWzoXHMsiqrPcm3m1oGBybjpU24jeurZ2cUMbhGtNvXRb4ffV7jBqXDno6nggad8chHiaUXHT3WwJtM` | confirmed |
+| Market LONG 0.1 SOL | `2JaojqiqZYQYsaqQ3obBAaTQR6brtiBa6krPuv3bPPMgjutchAAwrEW8QY9YjPBrP9CKT1ocxe84khwY2vfbc38G` | confirmed (order placed) |
+| Market SHORT 0.1 SOL (close) | `4kiNGeUDNXN35Gj9Gq3KWbQA4o9hcFYRFHFP2o2CAgUyhYA6YynajZZq5Ey8K8sKW2RVY9rUxVvz5Au9BfzUVSUq` | confirmed (order placed) |
+
+> **Known devnet limitation (Drift infrastructure, not a PerpPilot bug):**
+> the beta program's PythLazer oracle is stale on devnet (posted slot
+> ~100k slots behind chain), so the AMM refuses all fills
+> (`oracle not valid for low risk fills` / `no fulfillment methods found`).
+> Orders open (auction starts) and transactions confirm, but positions do
+> not fill until Drift refreshes the devnet oracle feed. The same staleness
+> hits the other active trader on the beta program — their `PlaceAndTake`
+> transaction shows the identical logs. Withdraws are affected the same way
+> while the oracle is stale.
+
+## Devnet dUSDT faucet (collateral)
+
+Drift's beta program trades against devnet **dUSDT** (mint
+`GqmEqYsy8EyvofDpmtFxK8zhYrgWgNokAtYoduQdL7v6`, spot market 0). The app
 mints it programmatically — no external site needed:
 
-- **In-app:** "Fund $100 (faucet + deposit)" mints devnet USDC via the
+- **In-app:** "Fund $100 (faucet + deposit)" mints devnet dUSDT via the
   Drift token-faucet program (`V4v1mQiAdLz4qwckEb45WqHYceYizoib39cDBHSWfaB`,
-  verified on-chain: its derived mint-authority PDA matches the USDC
-  mint's actual mint authority), creates your Drift user account, and
-  deposits — in a single transaction for a fresh wallet.
+  verified on-chain), creates your Drift user account, and deposits.
 - **Fallback:** the Drift app on devnet — https://app.drift.trade
   (switch network to Devnet → Deposit → Faucet).
 - **Gas:** free devnet SOL at https://faucet.solana.com (the RPC
@@ -92,34 +134,32 @@ Leverage note: Drift is cross-margin — there is no per-order leverage
 parameter. The slider sets the margin the trade commits
 (`margin = size ÷ leverage`); the order is only placed when free
 collateral covers `max(size/leverage, size × initial-margin-ratio)`.
-See the margin-model comment in `src/lib/drift.ts`.
+See the margin-model comment in `src/lib/drift-beta.ts`.
 
 ## Testing
 
 ```bash
 npm run build                # tsc + vite — must be green
-npm run smoke:drift          # read-only Drift devnet check (M3)
+npm run smoke:drift          # read-only Drift devnet check (legacy program,
+                             # M3 — prices only; deposits fail there, see above)
 npm run verify:instructions  # builds + serializes the M4 transactions
                              # (faucet mint, init user, market order)
                              # without broadcasting — no funds needed
-npm run trade:e2e            # full on-chain E2E with a throwaway wallet:
-                             # faucet -> deposit -> market long -> position
-                             # -> close -> withdraw. Needs 2 devnet SOL on
-                             # the throwaway wallet first (see
-                             # scripts/trade-e2e-devnet.mjs header — the
-                             # script prints the address + steps when the
-                             # RPC airdrop is unavailable).
+node scripts/trade-e2e-beta-devnet.mjs   # full on-chain E2E on the beta
+                             # program with a throwaway wallet: faucet ->
+                             # init user -> deposit -> market long -> close.
+                             # Needs devnet SOL on the throwaway wallet
+                             # (see the script header — the script prints
+                             # the address when the balance is too low).
 ```
 
-## Deploy (Vercel preview)
+## Deploy (Vercel)
 
-Ready to deploy — `vercel.json` pins the Vite settings
-(`npm run build` → `dist`). No account was created from this VM and no
-card is involved (Hobby free tier).
+Production: https://perppilot.vercel.app (public, no login wall).
+`vercel.json` pins the Vite settings (`npm run build` → `dist`).
 
 ```bash
-npx vercel --yes          # first run: logs in via browser OAuth, links project
-npx vercel --prod         # production deploy (only when ready)
+npx vercel --prod         # production deploy (from a logged-in machine)
 ```
 
 Environment (optional, dashboard → Project → Settings → Environment
@@ -128,23 +168,26 @@ devnet URL. Without it the app falls back to the public
 `https://api.devnet.solana.com`. No secrets are needed: the app is
 devnet-only and never holds keys.
 
-> Status 6 Dec: deploy NOT yet run from this VM — no Vercel auth is
-> stored here (`vercel status` → `not_connected`, no `~/.vercel`, no
-> `VERCEL_TOKEN`), and `npx vercel` needs a browser OAuth login. From
-> the browser (or any logged-in machine) it is one command above.
+> Note: the deployment-specific Vercel URL
+> (`perppilot-<hash>.vercel.app`) is behind Vercel Authentication (SSO
+> login wall). Use the production domain `https://perppilot.vercel.app`
+> for the public demo link.
 
 ## Status
 
-Phase 1 scaffold (Dec 2): structure + UI skeleton + README. Milestone Dec 3:
-live prices. **Milestone Dec 4 (Dec 3, this commit): trade execution —
-faucet mint, fund/deposit/withdraw, market long/short with leverage slider,
-tx signatures + Solscan devnet links.** Trading logic lands Dec 3–5 per
-`PLAN.md`. Full build plan, track decision and risks:
-see **[PLAN.md](PLAN.md)**. **Milestone 6 Dec: UI polish + code-splitting
-(initial JS 5.96 MB → 229 kB; lazy Drift chunk loads on mount) +
-Vercel preview config ready (deploy pending browser OAuth login).**
+- **8 Dec 2026 (night):** ported to the Drift **beta program** — manual
+  instructions in `src/lib/drift-beta.ts`, UI wired to it
+  (`src/App.tsx`, `useMarketQuote`, `usePositions`). Build green.
+  End-to-end verified on-chain: faucet → init user → deposit 10 dUSDT →
+  market LONG 0.1 SOL → market SHORT 0.1 SOL (close), all `finalized`.
+  Fills are blocked by Drift's stale devnet oracle (see above).
+- **6 Dec:** UI polish + code-splitting (initial JS 5.96 MB → 229 kB;
+  lazy Drift chunk loads on mount) + Vercel preview config.
+- **3–5 Dec:** live prices (M3), trade execution (M4), positions & PnL
+  (M5) on the legacy program; see **[PLAN.md](PLAN.md)** for the full
+  build plan, track decision and risks.
 
 ## License
 
 MIT. Open-source components are used as-is and credited here: Drift Protocol
-SDK (`@drift-labs/sdk`), Solana wallet adapter, Pyth price feeds.
+(`@drift-labs/sdk`, IDL), Solana wallet adapter, Pyth price feeds.
